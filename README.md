@@ -4,7 +4,7 @@ A playable Three.js supermarket simulator set in a modern Indian neighbourhood m
 
 ## Play online
 
-The hosted release is awaiting publication approval. The direct play link will be added here after the published version is confirmed.
+[Play Market Day: Supermarket 3D](https://marketday-avdhx6ke.manus.game)
 
 ## Features
 
