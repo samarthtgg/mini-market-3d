@@ -6,23 +6,154 @@ import { SaveStore, SAVE_KEY, type SaveData } from './engine/save'
 import type { Game, Snapshot } from './game/game'
 import { TouchControls } from './ui/touch'
 
-async function boot():Promise<void>{
- const canvas=document.querySelector<HTMLCanvasElement>('#game')!,root=document.querySelector<HTMLElement>('#ui')!,hasSavedQuality=(()=>{try{return localStorage.getItem(SAVE_KEY)!==null}catch{return false}})(),save=new SaveStore(),input=new Input(canvas),audio=new Audio()
- document.documentElement.lang='en';document.title='Market Day: Supermarket 3D'
- root.innerHTML=`<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section><section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Serve shoppers • scan baskets • grow your store</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E interact · C camera · Esc pause</small></div></section><header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">1,800</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header><div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div><div class="controls hidden"><div class="stick"><i></i></div><button data-touch="interact">SCAN / USE</button></div><aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Stock arrives from local suppliers. Employees handle part of the queue.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside><section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section><section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><button data-act="settingsClose">Done</button></section>`
- const show=(sel:string)=>{for(const e of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.pause,.settings'))e.classList.add('hidden');root.querySelector<HTMLElement>(sel)?.classList.remove('hidden')}
- const toast=(text:string)=>{const e=root.querySelector<HTMLElement>('#toast')!;e.textContent=text;e.classList.add('show');window.setTimeout(()=>e.classList.remove('show'),2300)}
- let game:Game|undefined,loop:GameLoop|undefined,snap:Snapshot|undefined
- const update=(s:Snapshot)=>{snap=s;root.querySelector('#cash')!.textContent=s.cash.toLocaleString('en-IN');root.querySelector('#revenue')!.textContent=s.revenue.toLocaleString('en-IN');root.querySelector('#served')!.textContent=String(s.served);root.querySelector('#level')!.textContent=String(s.level);root.querySelector('#staff')!.textContent=String(s.staff);root.querySelector('#storeLevel')!.textContent=String(s.level);root.querySelector('#expandCost')!.textContent=s.level>=3?'MAX':`₹${s.level===1?1200:2400}`;root.querySelector<HTMLElement>('#prompt')!.textContent=s.prompt||'Go to a checkout and press E to scan a basket';root.querySelector<HTMLElement>('#order')!.textContent=s.order?`CUSTOMER BASKET  ·  ${s.order}`:'';root.querySelector('#inventoryRows')!.innerHTML=s.stock.map(p=>`<div class="stock-row"><span><b>${p.name}</b><small>${p.category} · ₹${p.price} each</small></span><strong>${p.qty}/${p.max}</strong><button data-act="stock" data-id="${p.id}">+6 · ₹${p.cost*6}</button></div>`).join('')}
- const [{Game:GameClass},{Renderer,suggestQuality}]=await Promise.all([import('./game/game'),import('./engine/renderer')]);
- const quality=matchMedia('(pointer: coarse)').matches?'low':hasSavedQuality?save.data.quality:suggestQuality();if(quality!==save.data.quality)save.update({quality});const renderer=new Renderer(canvas,quality);game=new GameClass(renderer,input,audio,update,toast);let firstRun=true
- const openTitle=()=>{game?.toTitle();show('.title')};const pause=()=>{if(game?.mode==='playing'){game.pause();show('.pause')}};const start=()=>{audio.unlock();audio.startMusic();if(firstRun){game!.start();firstRun=false}else game!.start();show('.topbar');root.querySelector('.crosshair')!.classList.remove('hidden');root.querySelector('.prompt')!.classList.remove('hidden');root.querySelector('.controls')!.classList.remove('hidden');loop?.resetAccumulator();input.lockPointer()}
- root.addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');if(!b)return;audio.unlock();switch(b.dataset.act){case'play':start();break;case'pause':pause();break;case'resume':game?.resume();show('.topbar');root.querySelector('.prompt')!.classList.remove('hidden');root.querySelector('.controls')!.classList.remove('hidden');loop?.resetAccumulator();break;case'camera':game?.setCamera();break;case'inventory':root.querySelector('#panel')!.classList.toggle('hidden');break;case'close':root.querySelector('#panel')!.classList.add('hidden');break;case'hire':game?.hire();break;case'expand':game?.expand();break;case'stock':game?.buyStock(b.dataset.id??'');break;case'title':input.unlockPointer();openTitle();break;case'settings':root.querySelector('.settings')!.classList.remove('hidden');break;case'settingsClose':root.querySelector('.settings')!.classList.add('hidden');break}})
- root.addEventListener('input',e=>{const el=e.target as HTMLInputElement;if(el.type==='range'){const patch={ [el.name]:Number(el.value)} as Partial<SaveData>;save.update(patch);input.sensitivity=save.data.sensitivity;audio.setVolumes(save.data.musicVolume,save.data.sfxVolume,save.data.muted)}})
- for(const n of ['musicVolume','sfxVolume','sensitivity']){const e=root.querySelector<HTMLInputElement>(`[name="${n}"]`)!;e.value=String(save.data[n as keyof SaveData])}
- window.addEventListener('keydown',e=>{if(e.code==='Escape'){if(game?.mode==='playing')pause();else if(game?.mode==='paused'){game.resume();show('.topbar')}}})
- loop=new GameLoop({beforeFrame:dt=>input.update(dt),step:dt=>game?.step(dt),render:(a,dt)=>{game?.render(a,dt)} });loop.start();new TouchControls(root,input,()=>game?.mode==='playing')
- window.setTimeout(()=>{root.querySelector('.boot')?.classList.add('hidden');show('.title')},600)
- ;(window as any).__game={game,input,save,get snapshot(){return snap}}
+async function boot(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>('#game')!
+  const root = document.querySelector<HTMLElement>('#ui')!
+  const hasSavedQuality = (() => {
+    try { return localStorage.getItem(SAVE_KEY) !== null } catch { return false }
+  })()
+  const save = new SaveStore()
+  const input = new Input(canvas)
+  const audio = new Audio()
+  document.documentElement.lang = 'en'
+  document.title = 'Market Day: Supermarket 3D'
+
+  root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
+  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Serve shoppers • order products • restock shelves • grow your store</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E interact · C camera · Esc pause</small></div></section>
+  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">1,800</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
+  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
+  <div class="controls hidden"><div class="stick"><i></i></div><button data-touch="interact">SCAN / USE</button></div>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Order products at the supplier computer, then collect and stock them yourself.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Order store products</h2><p>Choose a delivery. Pick up its parcel at the marked delivery point, then take it to the matching shelf.</p><div class="delivery-status" id="deliveryStatus"></div><div class="supplier-list" id="supplierRows"></div></aside>
+  <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
+  <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><button data-act="settingsClose">Done</button></section>`
+
+  const show = (selector: string) => {
+    for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings')) element.classList.add('hidden')
+    root.querySelector<HTMLElement>(selector)?.classList.remove('hidden')
+  }
+  const toast = (text: string) => {
+    const element = root.querySelector<HTMLElement>('#toast')!
+    element.textContent = text
+    element.classList.add('show')
+    window.setTimeout(() => element.classList.remove('show'), 2300)
+  }
+  let game: Game | undefined
+  let loop: GameLoop | undefined
+  let snap: Snapshot | undefined
+  let computerWasOpen = false
+
+  const update = (state: Snapshot) => {
+    snap = state
+    root.querySelector('#cash')!.textContent = state.cash.toLocaleString('en-IN')
+    root.querySelector('#revenue')!.textContent = state.revenue.toLocaleString('en-IN')
+    root.querySelector('#served')!.textContent = String(state.served)
+    root.querySelector('#level')!.textContent = String(state.level)
+    root.querySelector('#staff')!.textContent = String(state.staff)
+    root.querySelector('#storeLevel')!.textContent = String(state.level)
+    root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
+    root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
+    root.querySelector<HTMLElement>('#order')!.textContent = state.order ? `CUSTOMER BASKET · ${state.order}` : ''
+    root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
+      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
+      return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail</small><small>On shelf: ${product.qty}/${product.max} · Incoming: ${pending + carried}</small></span></div>`
+    }).join('')
+
+    const computerPanel = root.querySelector<HTMLElement>('#computerPanel')!
+    computerPanel.classList.toggle('hidden', !state.computerOpen)
+    if (state.computerOpen) root.querySelector<HTMLElement>('#panel')!.classList.add('hidden')
+    if (state.computerOpen !== computerWasOpen) {
+      if (state.computerOpen) input.unlockPointer()
+      else input.lockPointer()
+      computerWasOpen = state.computerOpen
+    }
+    const deliveryCount = state.deliveries.length
+    const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
+    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting at the delivery point. ${carriedName ? `You are carrying ${carriedName} ×${state.carrying!.qty}.` : 'Your hands are free.'}`
+    root.querySelector('#supplierRows')!.innerHTML = state.stock.map(product => {
+      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
+      const amount = Math.min(6, Math.max(0, product.max - product.qty - pending - carried), Math.floor(state.cash / product.cost))
+      const cost = amount * product.cost
+      const disabled = amount === 0 || state.cash < cost
+      return `<div class="supplier-row"><span><b>${product.name}</b><small>${product.category} · supplier ₹${product.cost} each · shelf ${product.qty}/${product.max}</small><small>Already ordered: ${pending + carried}</small></span><button data-act="orderDelivery" data-id="${product.id}" ${disabled ? 'disabled' : ''}>${amount ? `Order ${amount} · ₹${cost}` : 'Shelf full'}</button></div>`
+    }).join('')
+  }
+
+  const [{ Game: GameClass }, { Renderer, suggestQuality }] = await Promise.all([import('./game/game'), import('./engine/renderer')])
+  const quality = matchMedia('(pointer: coarse)').matches ? 'low' : hasSavedQuality ? save.data.quality : suggestQuality()
+  if (quality !== save.data.quality) save.update({ quality })
+  const renderer = new Renderer(canvas, quality)
+  game = new GameClass(renderer, input, audio, update, toast)
+  const openTitle = () => { game?.toTitle(); show('.title') }
+  const pause = () => { if (game?.mode === 'playing') { game.pause(); show('.pause') } }
+  const start = () => {
+    audio.unlock()
+    audio.startMusic()
+    game!.start()
+    show('.topbar')
+    root.querySelector('.crosshair')!.classList.remove('hidden')
+    root.querySelector('.prompt')!.classList.remove('hidden')
+    root.querySelector('.controls')!.classList.remove('hidden')
+    loop?.resetAccumulator()
+    input.lockPointer()
+  }
+
+  root.addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')
+    if (!button) return
+    audio.unlock()
+    switch (button.dataset.act) {
+      case 'play': start(); break
+      case 'pause': pause(); break
+      case 'resume': game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator(); break
+      case 'camera': game?.setCamera(); break
+      case 'inventory': {
+        const fromPause = !!button.closest('.pause')
+        if (fromPause) { game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator() }
+        if (game?.getStats().computerOpen) game.closeComputer()
+        root.querySelector('#panel')!.classList.toggle('hidden')
+        break
+      }
+      case 'close': root.querySelector('#panel')!.classList.add('hidden'); break
+      case 'computerClose': game?.closeComputer(); break
+      case 'orderDelivery': game?.orderDelivery(button.dataset.id ?? ''); break
+      case 'hire': game?.hire(); break
+      case 'expand': game?.expand(); break
+      case 'title': input.unlockPointer(); openTitle(); break
+      case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
+      case 'settingsClose': root.querySelector('.settings')!.classList.add('hidden'); break
+    }
+  })
+  root.addEventListener('input', event => {
+    const element = event.target as HTMLInputElement
+    if (element.type === 'range') {
+      const patch = { [element.name]: Number(element.value) } as Partial<SaveData>
+      save.update(patch)
+      input.sensitivity = save.data.sensitivity
+      audio.setVolumes(save.data.musicVolume, save.data.sfxVolume, save.data.muted)
+    }
+  })
+  for (const name of ['musicVolume', 'sfxVolume', 'sensitivity']) {
+    const element = root.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+    element.value = String(save.data[name as keyof SaveData])
+  }
+  window.addEventListener('keydown', event => {
+    if (event.code === 'Escape') {
+      if (game?.mode === 'playing') pause()
+      else if (game?.mode === 'paused') { game.resume(); show('.topbar') }
+    }
+  })
+  loop = new GameLoop({ beforeFrame: dt => input.update(dt), step: dt => game?.step(dt), render: (alpha, dt) => game?.render(alpha, dt) })
+  loop.start()
+  new TouchControls(root, input, () => game?.mode === 'playing')
+  window.setTimeout(() => { root.querySelector('.boot')?.classList.add('hidden'); show('.title') }, 600)
+  ;(window as any).__game = { game, input, save, get snapshot() { return snap } }
 }
-boot().catch(e=>{console.error(e);const root=document.getElementById('ui');if(root)root.innerHTML=`<p class="fatal">Failed to start the store: ${String(e?.message??e)}</p>`})
+
+boot().catch(error => {
+  console.error(error)
+  const root = document.getElementById('ui')
+  if (root) root.innerHTML = `<p class="fatal">Failed to start the store: ${String(error?.message ?? error)}</p>`
+})
