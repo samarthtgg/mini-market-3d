@@ -1,63 +1,54 @@
-# Mini Market 3D
+# Market Day: Supermarket 3D
 
-A 3D supermarket simulator concept focused on building a detailed, explorable store before layering in gameplay systems.
+A playable Three.js supermarket simulator set in a modern Indian neighbourhood market. Open the doors, serve shoppers, scan baskets, restock products, hire a cashier, and grow the store.
 
-## Project goals
+## Play online
 
-- Build a medium-sized modern supermarket with clearly organized departments and realistic store fixtures.
-- Support both first-person and third-person play, with an in-game camera-switch control.
-- Design for mobile-friendly controls, including an on-screen joystick and interaction button.
-- Add inventory and money displays, plus pause and settings menus.
+The hosted release is awaiting publication approval. The direct play link will be added here after the published version is confirmed.
 
-## Planned store layout
+## Features
 
-```text
-┌──────────────────────────────────────┐
-│             STORAGE ROOM             │
-├───────────────┬──────────────────────┤
-│   OFFICE      │   REFRIGERATORS      │
-├───────────────┴──────────────────────┤
-│                                      │
-│  FRUITS       GROCERY AISLES         │
-│  VEGETABLES   ┌─────┐ ┌─────┐        │
-│               │     │ │     │        │
-│               └─────┘ └─────┘        │
-│                                      │
-│  BAKERY       DRINKS & SNACKS        │
-│                                      │
-├──────────────────────────────────────┤
-│   CHECKOUT 1    CHECKOUT 2    EXIT   │
-└──────────────────────────────────────┘
-                 ENTRANCE
+- A 3D supermarket with produce and grocery displays, refrigerators, bakery and snack areas, two checkouts, and back-office management.
+- Shoppers who enter, browse and queue with baskets.
+- Checkout scanning that adds sales revenue to your cash balance.
+- Stock orders, cashier hiring, store expansion, and a live inventory/economy HUD.
+- First- and third-person camera modes, pause and settings controls.
+- Touchscreen movement and interaction controls for mobile devices.
+
+## Controls
+
+**Keyboard and mouse:** `WASD` to move, mouse to look, `E` to interact or scan, `C` to switch camera, and `Esc` to pause. Use the on-screen **STORE** button for stock, staff and expansion; **CAMERA** switches the view.
+
+**Touchscreen:** use the left-side joystick to move, drag to look, and tap **SCAN / USE** to interact. The in-game Store and Camera buttons are also available.
+
+## Run locally
+
+Requires Node.js and pnpm.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-## Departments and details
+Open the local URL printed by Vite. For a production build and the checks used for this version:
 
-- **Produce:** display tables, baskets, price labels, and a varied selection of fruit and vegetables.
-- **Grocery aisles:** organized shelving for packaged food, grains, flour, spices, and snacks.
-- **Refrigeration:** glass-door coolers for milk, juice, cold drinks, and frozen products.
-- **Bakery:** bread shelving, cake displays, and a service counter.
-- **Checkout:** two counters with scanners, registers, conveyor belts, and shopping bags.
-- **Back of house:** a storage room for racks, boxes, delivery supplies, and restocking, plus a manager's office.
+```sh
+pnpm build
+pnpm typecheck
+pnpm test
+```
 
-Visual details include a glass automatic entrance, tiled floor, ceiling lights, legible shelf labels and signs, carts and baskets, security cameras, clocks, promotional posters, shadows, and reflections.
+The generated GLB and sharing-image assets are included in this repository. The project uses Three.js, TypeScript, Vite and Vitest.
 
-## Suggested build order
+## Project structure
 
-1. Supermarket building and floor.
-2. Walls, doors, windows, and ceiling.
-3. Shelves and product displays.
-4. Checkout counters and back-of-house rooms.
-5. Lighting and decoration.
-6. Player movement and first-/third-person camera modes.
-7. Customers and supermarket systems.
+- `src/game/` — supermarket scene, shoppers, movement, camera, inventory and economy.
+- `src/engine/` and `src/ui/` — keyboard/gamepad input and touch controls.
+- `src/main.ts` and `src/styles/` — game HUD, menus, management panel and layout.
+- `assets/` — registered character and sharing media.
+- `tests/` — gameplay, input, UI and runtime checks.
+- `docs/supermarket-design.md` — expanded environment brief.
 
-## Open design decision
+## License and credits
 
-The original brief leaves the regional art direction open: a modern Indian supermarket with locally familiar products and signs, or an international supermarket style. Decide this before finalizing product labels, signage, and art references.
-
-## Project status
-
-Concept and environment brief only. Engine, platform implementation, and asset pipeline have not yet been selected.
-
-See [`docs/supermarket-design.md`](docs/supermarket-design.md) for the expanded environment brief.
+See the repository's license and dependency notices. Three.js is MIT-licensed; the bundled generated game assets are provided with this project.

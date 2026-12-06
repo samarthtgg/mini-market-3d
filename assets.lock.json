@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "groups": {
+    "characters": {
+      "name": "Store Characters",
+      "order": 10
+    },
+    "share": {
+      "name": "Share",
+      "order": 20
+    }
+  },
+  "bundles": {},
+  "assets": {
+    "assets/models/store-manager-animated.glb": {
+      "path": "/manus-storage/public/game/sha256/4ae9f19fce3fd6628aa39f43ff569e685b2c3356debbd9049471d536b2282aca.glb",
+      "sha256": "sha256:4ae9f19fce3fd6628aa39f43ff569e685b2c3356debbd9049471d536b2282aca",
+      "size": 1426616,
+      "assetType": "model",
+      "groupId": "characters"
+    },
+    "assets/models/store-manager-rigged.glb": {
+      "path": "/manus-storage/public/game/sha256/a9e99eedd4fa07e6c7ef489f833acf4b41b6896c92f6a6cc2d9fe9241a0a38fe.glb",
+      "sha256": "sha256:a9e99eedd4fa07e6c7ef489f833acf4b41b6896c92f6a6cc2d9fe9241a0a38fe",
+      "size": 1170708,
+      "assetType": "model",
+      "groupId": "characters"
+    },
+    "assets/models/store-manager.glb": {
+      "path": "/manus-storage/public/game/sha256/e747c362eb6954f125f9e3a26e46059be192344fd3963c65d76adde975c2289d.glb",
+      "sha256": "sha256:e747c362eb6954f125f9e3a26e46059be192344fd3963c65d76adde975c2289d",
+      "size": 1030788,
+      "assetType": "model",
+      "groupId": "characters"
+    },
+    "assets/share/favicon.png": {
+      "path": "/manus-storage/public/game/sha256/3d2233b8341dbec81c4a28972a05b6795b79bb135bbdc7c4b6051ff457af4add.png",
+      "sha256": "sha256:3d2233b8341dbec81c4a28972a05b6795b79bb135bbdc7c4b6051ff457af4add",
+      "size": 527,
+      "assetType": "image",
+      "groupId": "share"
+    },
+    "assets/share/og.png": {
+      "path": "/manus-storage/public/game/sha256/d8a07b8506c068d737e19675a10db21fa5f49733fd9b9902fb05f9dce78b7fea.png",
+      "sha256": "sha256:d8a07b8506c068d737e19675a10db21fa5f49733fd9b9902fb05f9dce78b7fea",
+      "size": 6877492,
+      "assetType": "image",
+      "groupId": "share"
+    }
+  }
+}

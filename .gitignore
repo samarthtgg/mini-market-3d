@@ -1,0 +1,12 @@
+node_modules/
+dist/
+shots/
+/.manus-webdev/preview-identity.json
+# Assets restored from assets.lock.json
+/assets/models/store-manager-rigged.glb
+/assets/models/store-manager.glb
+# Assets restored from assets.lock.json
+/assets/models/store-manager-animated.glb
+# Assets restored from assets.lock.json
+/assets/share/favicon.png
+/assets/share/og.png
