@@ -19,8 +19,8 @@ async function boot(): Promise<void> {
   document.title = 'Market Day: Supermarket 3D'
 
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
-  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera</small></div></section>
-  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">250</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
+  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop</small></div></section>
+  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">250</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button></div></div>
   <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
@@ -49,6 +49,11 @@ async function boot(): Promise<void> {
     root.querySelector('#revenue')!.textContent = state.revenue.toLocaleString('en-IN')
     root.querySelector('#served')!.textContent = String(state.served)
     root.querySelector('#level')!.textContent = String(state.level)
+    const shopToggle = root.querySelector<HTMLButtonElement>('[data-act="shopToggle"]')!
+    shopToggle.textContent = state.shopOpen ? 'CLOSE' : 'OPEN'
+    shopToggle.setAttribute('aria-label', state.shopOpen ? 'Close shop' : 'Open shop')
+    shopToggle.title = state.shopOpen ? 'Close shop' : 'Open shop'
+    shopToggle.classList.toggle('shop-open', state.shopOpen)
     root.querySelector('#staff')!.textContent = String(state.staff)
     root.querySelector('#storeLevel')!.textContent = String(state.level)
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
@@ -123,6 +128,7 @@ async function boot(): Promise<void> {
       case 'pause': pause(); break
       case 'resume': game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator(); break
       case 'camera': game?.setCamera(); break
+      case 'shopToggle': game?.toggleShop(); break
       case 'inventory': {
         const fromPause = !!button.closest('.pause')
         if (fromPause) { game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator() }

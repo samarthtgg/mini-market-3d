@@ -176,4 +176,72 @@ describe('shop progression and supplier deliveries', () => {
     expect(audio.play).toHaveBeenCalled()
     expect(toast).toHaveBeenCalled()
   })
+
+  it('toggles the shop board, routes shoppers around checkout fixtures, and shows purchased goods in baskets and on the counter', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+    })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const move = { x: 0, y: 0 }
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const audio = { play: vi.fn() } as unknown as Audio
+    const game = new Game(renderer, input, audio, () => undefined, vi.fn())
+    const state = game as unknown as {
+      shopOpen: boolean; spawn: number; shoppers: any[]; player: THREE.Vector3; yaw: number; avatarYaw: number
+      spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void
+      segmentClear: (a: THREE.Vector3, b: THREE.Vector3) => boolean; scan: (shopper: any) => void
+      fixtures: { displayedProducts: { id: string; mesh: THREE.Group }[] }[]
+    }
+
+    expect(game.getStats().shopOpen).toBe(false)
+    expect(context.fillText).toHaveBeenCalledWith('CLOSED', 320, 142)
+    game.start()
+    expect(game.getStats().shopOpen).toBe(true)
+    expect(context.fillText).toHaveBeenCalledWith('OPEN', 320, 142)
+    game.toggleShop()
+    expect(game.getStats().shopOpen).toBe(false)
+    state.spawn = 0
+    game.step(0.1)
+    expect(state.shoppers).toHaveLength(0)
+    game.toggleShop()
+    state.spawn = 100
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.root.position.set(-3.4, 0, 4)
+    state.setShopperTarget(shopper, -3.4, 8.65)
+    expect(state.segmentClear(shopper.root.position, shopper.target)).toBe(false)
+    let previous = shopper.root.position.clone()
+    for (const waypoint of shopper.path) {
+      expect(state.segmentClear(previous, waypoint)).toBe(true)
+      previous = waypoint
+    }
+
+    shopper.phase = 'shop'
+    shopper.items = ['rice', 'masala']
+    shopper.timer = 0.01
+    game.step(0.02)
+    expect(shopper.phase).toBe('queue')
+    expect(shopper.basketProducts).toHaveLength(2)
+    expect(shopper.basket.children.length).toBeGreaterThan(5)
+    expect(game.getStats().stock.find(product => product.id === 'rice')?.qty).toBe(3)
+    expect(state.fixtures[0].displayedProducts.filter(item => item.id === 'rice')).toHaveLength(3)
+
+    state.scan(shopper)
+    expect(shopper.scannedProducts).toHaveLength(1)
+    expect(game.scene.children).toContain(shopper.scannedProducts[0])
+    state.scan(shopper)
+    expect(shopper.phase).toBe('leave')
+    expect(shopper.scannedProducts).toHaveLength(2)
+    expect(shopper.scannedProducts.every((mesh: THREE.Group) => game.scene.children.includes(mesh))).toBe(true)
+
+    state.player.set(0, 0, 9)
+    state.yaw = 0
+    state.avatarYaw = 0
+    move.y = 1
+    game.step(0.1)
+    expect(state.avatarYaw).toBeCloseTo(Math.PI)
+  })
 })

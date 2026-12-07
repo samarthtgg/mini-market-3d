@@ -127,6 +127,11 @@ describe('input lifecycle', () => {
     expect(input.held('jump')).toBe(false); expect(input.consume('jump')).toBe(true)
     expect(input.consume('jump')).toBe(false)
   })
+  it('maps O to the shop open/close action', () => {
+    key('keydown', 'KeyO'); key('keyup', 'KeyO'); input.update()
+    expect(input.consume('shop')).toBe(true)
+    expect(input.consume('shop')).toBe(false)
+  })
   it('maps the dedicated throw and rotate keys plus touch actions', () => {
     key('keydown', 'KeyG'); key('keyup', 'KeyG')
     key('keydown', 'KeyR'); key('keyup', 'KeyR')
