@@ -127,6 +127,18 @@ describe('input lifecycle', () => {
     expect(input.held('jump')).toBe(false); expect(input.consume('jump')).toBe(true)
     expect(input.consume('jump')).toBe(false)
   })
+  it('maps the dedicated throw and rotate keys plus touch actions', () => {
+    key('keydown', 'KeyG'); key('keyup', 'KeyG')
+    key('keydown', 'KeyR'); key('keyup', 'KeyR')
+    input.update()
+    expect(input.consume('throw')).toBe(true)
+    expect(input.consume('rotate')).toBe(true)
+    input.setTouchButton('throw', true); input.update()
+    expect(input.consume('throw')).toBe(true)
+    input.setTouchButton('throw', false)
+    input.setTouchButton('rotate', true); input.update()
+    expect(input.consume('rotate')).toBe(true)
+  })
   it('keeps touch movement and one press per touch without repeats', () => {
     input.setTouchMove(0.4, 0.2); input.setTouchButton('jump', true); input.update()
     expect(input.move).toEqual({ x: 0.4, y: 0.2 }); expect(input.consume('jump')).toBe(true)

@@ -19,12 +19,12 @@ async function boot(): Promise<void> {
   document.title = 'Market Day: Supermarket 3D'
 
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
-  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Serve shoppers • order products • restock shelves • grow your store</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E interact · C camera · Esc pause</small></div></section>
-  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">1,800</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
+  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera</small></div></section>
+  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">250</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
-  <div class="controls hidden"><div class="stick"><i></i></div><button data-touch="interact">SCAN / USE</button></div>
-  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Order products at the supplier computer, then collect and stock them yourself.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
-  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Order store products</h2><p>Choose a delivery. Pick up its parcel at the marked delivery point, then take it to the matching shelf.</p><div class="delivery-status" id="deliveryStatus"></div><div class="supplier-list" id="supplierRows"></div></aside>
+  <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button></div></div>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier &amp; shop fixtures</h2><p>Order products for delivery, or buy shelves, a fridge, and produce stands. Place fixtures on a clear green preview; ROTATE to turn them.</p><div class="delivery-status" id="deliveryStatus"></div><h3>Products</h3><div class="supplier-list" id="supplierRows"></div><h3>Shop fixtures</h3><div class="supplier-list" id="fixtureRows"></div></aside>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
   <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><button data-act="settingsClose">Done</button></section>`
 
@@ -55,7 +55,7 @@ async function boot(): Promise<void> {
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
     root.querySelector<HTMLElement>('#order')!.textContent = state.order ? `CUSTOMER BASKET · ${state.order}` : ''
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
-      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
       const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
       return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail</small><small>On shelf: ${product.qty}/${product.max} · Incoming: ${pending + carried}</small></span></div>`
     }).join('')
@@ -70,14 +70,28 @@ async function boot(): Promise<void> {
     }
     const deliveryCount = state.deliveries.length
     const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
-    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting at the delivery point. ${carriedName ? `You are carrying ${carriedName} ×${state.carrying!.qty}.` : 'Your hands are free.'}`
+    const fixtureCarry = state.fixtures.find(fixture => fixture.id === state.carryingFixture)?.name
+    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting at the delivery point. ${state.dropped.length ? `${state.dropped.reduce((sum, item) => sum + item.qty, 0)} dropped item(s) to recover. ` : ''}${carriedName ? `Carrying ${carriedName} ×${state.carrying!.qty}.` : fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Your hands are free.'}`
+    const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
+    carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
+    carryAction.textContent = 'THROW'
+    root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'SCAN / USE'
+    root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture)
     root.querySelector('#supplierRows')!.innerHTML = state.stock.map(product => {
-      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
       const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
       const amount = Math.min(6, Math.max(0, product.max - product.qty - pending - carried), Math.floor(state.cash / product.cost))
       const cost = amount * product.cost
-      const disabled = amount === 0 || state.cash < cost
-      return `<div class="supplier-row"><span><b>${product.name}</b><small>${product.category} · supplier ₹${product.cost} each · shelf ${product.qty}/${product.max}</small><small>Already ordered: ${pending + carried}</small></span><button data-act="orderDelivery" data-id="${product.id}" ${disabled ? 'disabled' : ''}>${amount ? `Order ${amount} · ₹${cost}` : 'Shelf full'}</button></div>`
+      const requiredFixture = product.category === 'Chilled' ? 'fridge' : product.category === 'Produce' ? 'produce' : null
+      const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
+      const disabled = amount === 0 || state.cash < cost || !!missingFixture
+      const label = missingFixture ? `Buy a ${requiredFixture === 'fridge' ? 'fridge' : 'produce stand'} first` : amount ? `Order ${amount} · ₹${cost}` : 'Shelf full'
+      return `<div class="supplier-row"><span><b>${product.name}</b><small>${product.category} · supplier ₹${product.cost} each · stock ${product.qty}/${product.max}</small><small>Already ordered: ${pending + carried}</small></span><button data-act="orderDelivery" data-id="${product.id}" ${disabled ? 'disabled' : ''}>${label}</button></div>`
+    }).join('')
+    root.querySelector('#fixtureRows')!.innerHTML = state.fixtures.map(fixture => {
+      const busy = !!state.carrying || !!state.carryingFixture
+      const disabled = busy || state.cash < fixture.cost
+      return `<div class="supplier-row"><span><b>${fixture.name}</b><small>Placed: ${fixture.placed} · position anywhere in the shop</small></span><button data-act="buyFixture" data-id="${fixture.id}" ${disabled ? 'disabled' : ''}>${busy ? 'Hands full' : `Buy · ₹${fixture.cost}`}</button></div>`
     }).join('')
   }
 
@@ -119,6 +133,7 @@ async function boot(): Promise<void> {
       case 'close': root.querySelector('#panel')!.classList.add('hidden'); break
       case 'computerClose': game?.closeComputer(); break
       case 'orderDelivery': game?.orderDelivery(button.dataset.id ?? ''); break
+      case 'buyFixture': game?.buyFixture(button.dataset.id ?? ''); break
       case 'hire': game?.hire(); break
       case 'expand': game?.expand(); break
       case 'title': input.unlockPointer(); openTitle(); break

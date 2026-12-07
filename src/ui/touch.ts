@@ -78,7 +78,7 @@ export class TouchControls {
     window.addEventListener('pointercancel', end)
 
     for (const btn of layer.querySelectorAll<HTMLElement>('[data-touch]')) {
-      const action = btn.dataset.touch as 'jump' | 'dash' | 'interact'
+      const action = btn.dataset.touch as 'jump' | 'dash' | 'interact' | 'throw' | 'rotate'
       btn.addEventListener('pointerdown', e => {
         e.preventDefault()
         btn.setPointerCapture(e.pointerId)
