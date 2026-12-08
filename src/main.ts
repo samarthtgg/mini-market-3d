@@ -11,19 +11,20 @@ async function boot(): Promise<void> {
   const root = document.querySelector<HTMLElement>('#ui')!
   const save = new SaveStore()
   const input = new Input(canvas)
+  input.sensitivity = save.data.sensitivity
   const audio = new Audio()
   document.documentElement.lang = 'en'
   document.title = 'Market Day: Supermarket 3D'
 
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
-  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop</small></div></section>
+  <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><button data-act="install" id="installApp" class="install-app hidden">INSTALL AS AN APP</button><small>Android: install from Chrome’s menu or use the install button when it appears.</small><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop</small></div></section>
   <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats"><span>₹<b id="cash">250</b><small>CASH</small></span><span>₹<b id="revenue">0</b><small>SALES</small></span><span><b id="served">0</b><small>GUESTS</small></span><span><b id="level">1</b><small>STORE LVL</small></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button></div></div>
-  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
   <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div><h3>Shop fixtures</h3><div class="supplier-list" id="fixtureRows"></div></aside>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
-  <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><label>Graphics quality <select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label><button data-act="settingsClose">Done</button></section>`
+  <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Camera-look sensitivity <output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label>Graphics quality <select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label><button data-act="settingsClose">Done</button></section>`
 
   const show = (selector: string) => {
     for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings')) element.classList.add('hidden')
@@ -34,6 +35,32 @@ async function boot(): Promise<void> {
     element.textContent = text
     element.classList.add('show')
     window.setTimeout(() => element.classList.remove('show'), 2300)
+  }
+  type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
+  let installPrompt: InstallPromptEvent | undefined
+  const installButton = root.querySelector<HTMLButtonElement>('#installApp')!
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault()
+    installPrompt = event as InstallPromptEvent
+    installButton.classList.remove('hidden')
+  })
+  window.addEventListener('appinstalled', () => {
+    installPrompt = undefined
+    installButton.classList.add('hidden')
+    toast('Market Day is installed. Open it from your Android app list.')
+  })
+  const installApp = async () => {
+    if (!installPrompt) { toast('In Android Chrome, open ⋮ and choose Install app. Load the game online once first if this option is missing.'); return }
+    const prompt = installPrompt
+    installPrompt = undefined
+    await prompt.prompt()
+    const choice = await prompt.userChoice
+    if (choice.outcome === 'accepted') installButton.classList.add('hidden')
+    else toast('Install was cancelled. You can install later from Chrome’s ⋮ menu.')
+  }
+  const formatLease = (seconds: number): string => {
+    const value = Math.max(0, Math.ceil(seconds)), hours = Math.floor(value / 3600), minutes = Math.floor(value % 3600 / 60), rest = value % 60
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}` : `${minutes}:${String(rest).padStart(2, '0')}`
   }
   const escapeHTML = (value: string) => value.replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]!)
   let game: Game | undefined
@@ -83,6 +110,14 @@ async function boot(): Promise<void> {
     shopToggle.classList.toggle('shop-open', state.shopOpen)
     root.querySelector('#staff')!.textContent = String(state.staff)
     root.querySelector('#storeLevel')!.textContent = String(state.level)
+    const cashierShift = root.querySelector<HTMLElement>('#cashierShift')!
+    const cashierRent = root.querySelector<HTMLButtonElement>('#cashierRent')!
+    const cashierActive = state.cashierSeconds > 0
+    cashierShift.textContent = cashierActive ? `CASHIER ON SHIFT · ${formatLease(state.cashierSeconds)} remaining · serving the checkout` : 'No cashier rented · ₹600 buys one hour'
+    cashierShift.classList.toggle('is-active', cashierActive)
+    cashierRent.disabled = cashierActive || state.cash < 600
+    cashierRent.querySelector('span')!.textContent = cashierActive ? 'Cashier currently on shift' : 'Rent cashier · 1 hour'
+    cashierRent.querySelector('b')!.textContent = cashierActive ? 'ACTIVE' : '₹600'
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
     root.querySelector<HTMLElement>('#order')!.textContent = state.order ? `CUSTOMER BASKET · ${state.order}` : ''
@@ -144,6 +179,7 @@ async function boot(): Promise<void> {
     audio.unlock()
     switch (button.dataset.act) {
       case 'play': start(); break
+      case 'install': void installApp(); break
       case 'pause': pause(); break
       case 'resume': game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator(); break
       case 'camera': game?.setCamera(); break
@@ -174,6 +210,7 @@ async function boot(): Promise<void> {
       const patch = { [element.name]: Number(element.value) } as Partial<SaveData>
       save.update(patch)
       input.sensitivity = save.data.sensitivity
+      root.querySelector<HTMLOutputElement>('#sensitivityValue')!.textContent = `${save.data.sensitivity.toFixed(1)}×`
       audio.setVolumes(save.data.musicVolume, save.data.sfxVolume, save.data.muted)
     }
   })
@@ -182,6 +219,7 @@ async function boot(): Promise<void> {
     const element = root.querySelector<HTMLInputElement>(`[name="${name}"]`)!
     element.value = String(save.data[name as keyof SaveData])
   }
+  root.querySelector<HTMLOutputElement>('#sensitivityValue')!.textContent = `${save.data.sensitivity.toFixed(1)}×`
   window.addEventListener('keydown', event => {
     if (event.code === 'Escape') {
       if (game?.mode === 'playing') pause()
@@ -193,6 +231,12 @@ async function boot(): Promise<void> {
   new TouchControls(root, input, () => game?.mode === 'playing')
   window.setTimeout(() => { root.querySelector('.boot')?.classList.add('hidden'); show('.title') }, 600)
   ;(window as any).__game = { game, input, save, get snapshot() { return snap } }
+}
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(error => console.warn('Offline app support could not be started:', error))
+  })
 }
 
 boot().catch(error => {

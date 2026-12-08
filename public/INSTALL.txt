@@ -1,0 +1,5 @@
+Android installation
+
+Open the game in Chrome over HTTPS, let it load once, then use the in-game INSTALL AS AN APP button when offered or Chrome menu ⋮ > Install app. The standalone app can then be launched from Android's app list and works offline after its files have been cached by a successful online visit.
+
+This is an installable web app (PWA), not a Google Play Store listing. A Play listing requires a separate Android package, signing, developer account, and Play Console release.

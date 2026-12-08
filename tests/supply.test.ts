@@ -43,7 +43,7 @@ describe('shop progression and supplier deliveries', () => {
       droppedFixtures: { id: string; mesh: THREE.Group; x: number; z: number; yaw: number; displayCount: number }[]
       thrownFixtures: { id: string; mesh: THREE.Group; velocity: THREE.Vector3; age: number; displayCount: number }[]
       updateThrownPackages: (dt: number) => void
-      previewFixture?: { valid: boolean }
+      previewFixture?: { valid: boolean }; carryMesh?: THREE.Group
     }
     expect(game.getStats().cash).toBe(250)
     expect(game.getStats().fixtures.find(fixture => fixture.id === 'shelf')?.placed).toBe(1)
@@ -88,6 +88,9 @@ describe('shop progression and supplier deliveries', () => {
     state.player.set(10.6, 0, 11.6)
     state.interact()
     expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 6 })
+    expect(state.carryMesh?.visible).toBe(false)
+    game.render(0, 0.016)
+    expect(state.carryMesh?.visible).toBe(false)
     state.player.set(0, 0, -2.3)
     state.interact()
     expect(game.getStats().carrying?.id).toBe('banana')
@@ -186,12 +189,13 @@ describe('shop progression and supplier deliveries', () => {
     vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
     const move = { x: 0, y: 0 }
     const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
-    const input = { move, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const look = { x: 0, y: 0 }
+    const input = { move, takeLook: () => ({ ...look }), consume: () => false, held: () => false } as unknown as Input
     const audio = { play: vi.fn() } as unknown as Audio
     const game = new Game(renderer, input, audio, () => undefined, vi.fn())
     const state = game as unknown as {
       shopOpen: boolean; spawn: number; shoppers: any[]; player: THREE.Vector3; yaw: number; avatarYaw: number
-      spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void; interact: () => void
+      spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void; getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined; interact: () => void
       segmentClear: (a: THREE.Vector3, b: THREE.Vector3) => boolean; scan: (shopper: any) => void
       fixtures: { displayedProducts: { id: string; mesh: THREE.Group }[] }[]
     }
@@ -227,31 +231,136 @@ describe('shop progression and supplier deliveries', () => {
       expect(state.segmentClear(previous, waypoint)).toBe(true)
       previous = waypoint
     }
+    const plan = shopper.shoppingPlan as { id: string; fixture: { displayedProducts: { id: string; mesh: THREE.Group }[]; mesh: THREE.Group } }[]
+    expect(plan.length).toBeGreaterThan(0)
+    const firstStop = plan[0]
+    const firstDisplay = firstStop.fixture.displayedProducts.find(item => item.id === firstStop.id)!
+    expect(firstStop.fixture.mesh.children).toContain(firstDisplay.mesh)
+    const firstProduct = products.find(product => product.id === firstStop.id)!
+    const firstStock = firstProduct.qty
 
-    shopper.phase = 'shop'
-    shopper.items = ['rice', 'masala']
+    // A timer alone is not enough: the shopper stays on the aisle trip and stock is unchanged.
+    const approach = state.getFixtureApproachPoint(firstStop.fixture, shopper.root.position)!
+    state.setShopperTarget(shopper, approach.x, approach.z)
+    expect(shopper.target.distanceTo(new THREE.Vector3(firstStop.fixture.mesh.position.x, 0, firstStop.fixture.mesh.position.z))).toBeGreaterThan(.8)
     shopper.timer = 0.01
     game.step(0.02)
+    expect(shopper.phase).toBe('shop')
+    expect(shopper.items).toHaveLength(0)
+    expect(firstProduct.qty).toBe(firstStock)
+
+    // Simulate reaching each planned fixture; only that fixture's actual product mesh is picked up.
+    for (const stop of plan) {
+      const target = state.getFixtureApproachPoint(stop.fixture, shopper.root.position)!
+      state.setShopperTarget(shopper, target.x, target.z)
+      shopper.root.position.copy(shopper.target)
+      shopper.path = [shopper.target.clone()]
+      shopper.pathIndex = 0
+      shopper.timer = 0.01
+      const quantityBefore = products.find(product => product.id === stop.id)!.qty
+      const meshBefore = stop.fixture.displayedProducts.find(item => item.id === stop.id)!.mesh
+      game.step(0.02)
+      expect(shopper.items).toContain(stop.id)
+      expect(products.find(product => product.id === stop.id)!.qty).toBe(quantityBefore - 1)
+      expect(stop.fixture.mesh.children).not.toContain(meshBefore)
+      expect(shopper.basketProducts).toContain(meshBefore)
+    }
     expect(shopper.phase).toBe('queue')
-    expect(shopper.basketProducts).toHaveLength(2)
-    expect(shopper.basket.children.length).toBeGreaterThan(5)
-    expect(game.getStats().stock.find(product => product.id === 'rice')?.qty).toBe(3)
-    expect(state.fixtures[0].displayedProducts.filter(item => item.id === 'rice')).toHaveLength(3)
+    expect(shopper.basketProducts).toHaveLength(plan.length)
+    expect(shopper.basket.children.length).toBeGreaterThan(plan.length)
 
     state.scan(shopper)
     expect(shopper.scannedProducts).toHaveLength(1)
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
-    state.scan(shopper)
+    while (shopper.phase === 'queue') state.scan(shopper)
     expect(shopper.phase).toBe('leave')
-    expect(shopper.scannedProducts).toHaveLength(2)
+    expect(shopper.scannedProducts).toHaveLength(plan.length)
     expect(shopper.scannedProducts.every((mesh: THREE.Group) => game.scene.children.includes(mesh))).toBe(true)
 
+    // Joystick strafing moves the avatar but does not turn it away from the camera heading.
     state.player.set(0, 0, 9)
     state.yaw = 0
     state.avatarYaw = 0
-    move.y = 1
+    move.x = 1
+    move.y = 0
     game.step(0.1)
     expect(state.avatarYaw).toBeGreaterThan(1.5)
     expect(state.avatarYaw).toBeLessThan(Math.PI)
+    // A right-side touch/look drag turns the camera and naturally turns the avatar with it.
+    look.x = .25
+    game.step(0.1)
+    expect(state.yaw).toBeCloseTo(-.25)
+    expect(state.avatarYaw).toBeLessThan(2.9)
+  })
+
+  it('rents a visible cashier for exactly one hour and opens/closes automatic entrance doors for arriving shoppers', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    game.start()
+    const state = game as unknown as {
+      cash: number; cashierSeconds: number; staff: number; cashierMesh?: THREE.Group
+      updateCashier: (dt: number) => void; updateShoppers: (dt: number) => void
+      entranceDoors: THREE.Group[]; entranceDoorOpen: number
+      shoppers: any[]; spawnShopper: () => void; updateEntranceDoors: (dt: number) => void
+    }
+
+    state.cash = 1000
+    game.hire()
+    const cashier = state.cashierMesh!
+    expect(state.cashierSeconds).toBe(3600)
+    expect(game.getStats().cashierSeconds).toBe(3600)
+    expect(cashier.userData.role).toBe('cashier')
+    expect(game.scene.children).toContain(cashier)
+    expect(state.cash).toBe(400)
+    game.hire()
+    expect(state.cash).toBe(400)
+    expect(state.cashierSeconds).toBe(3600)
+
+    state.spawnShopper()
+    const customer = state.shoppers[0]
+    const stop = customer.shoppingPlan[0]
+    const displayIndex = stop.fixture.displayedProducts.findIndex((item: { id: string }) => item.id === stop.id)
+    const [display] = stop.fixture.displayedProducts.splice(displayIndex, 1)
+    stop.fixture.mesh.remove(display.mesh)
+    customer.basket.add(display.mesh)
+    customer.basketProducts.push(display.mesh)
+    customer.items.push(stop.id)
+    products.find(product => product.id === stop.id)!.qty--
+    customer.phase = 'queue'
+    customer.target.copy(customer.root.position)
+    customer.path = [customer.target.clone()]
+    customer.timer = .01
+    const sale = products.find(product => product.id === stop.id)!.price
+    const cashBeforeSale = state.cash
+    state.updateShoppers(.02)
+    expect(game.getStats().served).toBe(1)
+    expect(state.cash).toBe(cashBeforeSale + sale)
+    expect(game.getStats().revenue).toBe(sale)
+
+    state.updateCashier(3599)
+    expect(game.getStats().cashierSeconds).toBe(1)
+    expect(game.scene.children).toContain(cashier)
+    state.updateCashier(1)
+    expect(game.getStats().cashierSeconds).toBe(0)
+    expect(state.staff).toBe(0)
+    expect(game.scene.children).not.toContain(cashier)
+
+    state.spawnShopper()
+    expect(state.shoppers.length).toBeGreaterThan(0)
+    const closedLeft = state.entranceDoors[0].position.x
+    const closedRight = state.entranceDoors[1].position.x
+    state.updateEntranceDoors(.3)
+    expect(state.entranceDoorOpen).toBeGreaterThan(.8)
+    expect(state.entranceDoors[0].position.x).toBeLessThan(closedLeft)
+    expect(state.entranceDoors[1].position.x).toBeGreaterThan(closedRight)
+    state.shoppers.length = 0
+    state.updateEntranceDoors(1)
+    expect(state.entranceDoorOpen).toBeLessThan(.01)
+    expect(state.entranceDoors[0].position.x).toBeCloseTo(closedLeft)
+    expect(state.entranceDoors[1].position.x).toBeCloseTo(closedRight)
   })
 })
