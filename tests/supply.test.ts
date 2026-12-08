@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { Game, products } from '../src/game/game'
+import { Game, inPlaceAvatarClips, products } from '../src/game/game'
 import type { Audio } from '../src/engine/audio'
 import type { Input } from '../src/engine/input'
 import type { Renderer } from '../src/engine/renderer'
@@ -14,6 +14,19 @@ afterEach(() => {
   products.forEach((product, index) => { product.qty = originalQuantities[index] })
   if (originalDocument) Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument })
   else Reflect.deleteProperty(globalThis, 'document')
+})
+
+describe('avatar locomotion clips', () => {
+  it('removes baked root translation and rotation while preserving limb animation and source clips', () => {
+    const rootMove = new THREE.VectorKeyframeTrack('Root.position', [0, 1], [0, 0, 0, 0, 0, -1])
+    const rootTurn = new THREE.QuaternionKeyframeTrack('Root.quaternion', [0, 1], [0, 0, 0, 1, 0, .7, 0, .7])
+    const limb = new THREE.QuaternionKeyframeTrack('Arm.quaternion', [0, 1], [0, 0, 0, 1, .2, 0, 0, .98])
+    const clip = new THREE.AnimationClip('walk', 1, [rootMove, rootTurn, limb])
+    const [inPlace] = inPlaceAvatarClips([clip])
+    expect(inPlace.tracks.map(track => track.name)).toEqual(['Arm.quaternion'])
+    expect(clip.tracks).toHaveLength(3)
+    expect(inPlace.tracks[0].values).toEqual(limb.values)
+  })
 })
 
 describe('shop progression and supplier deliveries', () => {
@@ -95,6 +108,8 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     expect(game.getStats().carrying?.id).toBe('banana')
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(0)
+    expect(game.getStats().stock.some(product => product.category === 'Produce')).toBe(true)
+    expect(game.getStats().stock.some(product => product.category === 'Drinks')).toBe(true)
 
     // Stock it on the placed produce stand.
     state.player.set(8, 0, 0)
@@ -277,20 +292,25 @@ describe('shop progression and supplier deliveries', () => {
     expect(shopper.scannedProducts).toHaveLength(plan.length)
     expect(shopper.scannedProducts.every((mesh: THREE.Group) => game.scene.children.includes(mesh))).toBe(true)
 
-    // Joystick strafing moves the avatar but does not turn it away from the camera heading.
+    // The avatar turns to the joystick's actual world-space travel vector, not the camera heading.
     state.player.set(0, 0, 9)
     state.yaw = 0
     state.avatarYaw = 0
     move.x = 1
     move.y = 0
     game.step(0.1)
-    expect(state.avatarYaw).toBeGreaterThan(1.5)
-    expect(state.avatarYaw).toBeLessThan(Math.PI)
-    // A right-side touch/look drag turns the camera and naturally turns the avatar with it.
+    expect(state.avatarYaw).toBeGreaterThan(0.9)
+    expect(state.avatarYaw).toBeLessThan(1.3)
+    // Changing the camera while strafing does not override the movement heading.
     look.x = .25
     game.step(0.1)
     expect(state.yaw).toBeCloseTo(-.25)
-    expect(state.avatarYaw).toBeLessThan(2.9)
+    expect(state.avatarYaw).toBeGreaterThan(1.1)
+    expect(state.avatarYaw).toBeLessThan(1.6)
+    const headingWhenStopped = state.avatarYaw
+    move.x = 0
+    game.step(0.5)
+    expect(state.avatarYaw).toBeCloseTo(headingWhenStopped, 5)
   })
 
   it('rents a visible cashier for exactly one hour and opens/closes automatic entrance doors for arriving shoppers', () => {
