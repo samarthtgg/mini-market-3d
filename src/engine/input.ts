@@ -180,7 +180,7 @@ export class Input {
 
   /** Consume the look delta with sensitivity/invert applied. */
   takeLook(): { x: number; y: number } {
-    const out = { x: this.look.x * this.sensitivity, y: this.look.y * this.sensitivity * (this.invertY ? -1 : 1) }
+    const out = { x: this.look.x * this.sensitivity, y: -this.look.y * this.sensitivity * (this.invertY ? -1 : 1) }
     this.look.x = 0
     this.look.y = 0
     return out

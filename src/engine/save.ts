@@ -17,6 +17,7 @@ export type SaveData = {
   sensitivity: number
   invertY: boolean
   quality: Quality
+  qualityChosen: boolean
   reducedMotion: boolean
   tutorialDone: boolean
   playerName: string
@@ -36,6 +37,7 @@ export function defaultSave(): SaveData {
     sensitivity: 1,
     invertY: false,
     quality: 'high',
+    qualityChosen: false,
     reducedMotion: false,
     tutorialDone: false,
     playerName: 'PLAYER',
@@ -68,6 +70,7 @@ export function parseSave(raw: string | null): SaveData {
     sensitivity: typeof data.sensitivity === 'number' && data.sensitivity >= 0.2 && data.sensitivity <= 3 ? data.sensitivity : base.sensitivity,
     invertY: data.invertY === true,
     quality: data.quality === 'low' || data.quality === 'medium' || data.quality === 'high' ? data.quality : base.quality,
+    qualityChosen: data.qualityChosen === true,
     reducedMotion: data.reducedMotion === true,
     tutorialDone: data.tutorialDone === true,
     playerName: typeof data.playerName === 'string' && data.playerName.trim() ? data.playerName.trim().slice(0, 16) : base.playerName,

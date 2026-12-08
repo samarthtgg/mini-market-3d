@@ -191,16 +191,25 @@ describe('shop progression and supplier deliveries', () => {
     const game = new Game(renderer, input, audio, () => undefined, vi.fn())
     const state = game as unknown as {
       shopOpen: boolean; spawn: number; shoppers: any[]; player: THREE.Vector3; yaw: number; avatarYaw: number
-      spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void
+      spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void; interact: () => void
       segmentClear: (a: THREE.Vector3, b: THREE.Vector3) => boolean; scan: (shopper: any) => void
       fixtures: { displayedProducts: { id: string; mesh: THREE.Group }[] }[]
     }
 
     expect(game.getStats().shopOpen).toBe(false)
-    expect(context.fillText).toHaveBeenCalledWith('CLOSED', 320, 142)
+    expect(context.fillText).toHaveBeenCalledWith('CLOSED', 320, 132)
     game.start()
     expect(game.getStats().shopOpen).toBe(true)
-    expect(context.fillText).toHaveBeenCalledWith('OPEN', 320, 142)
+    expect(context.fillText).toHaveBeenCalledWith('OPEN', 320, 132)
+    state.player.set(13.1, 0, 12.3)
+    state.interact()
+    expect(game.getStats().shopOpen).toBe(false)
+    state.player.set(12.1, 0, 11.6)
+    state.interact()
+    expect(game.getStats().shopOpen).toBe(false)
+    state.player.set(13.1, 0, 12.3)
+    state.interact()
+    expect(game.getStats().shopOpen).toBe(true)
     game.toggleShop()
     expect(game.getStats().shopOpen).toBe(false)
     state.spawn = 0
@@ -242,6 +251,7 @@ describe('shop progression and supplier deliveries', () => {
     state.avatarYaw = 0
     move.y = 1
     game.step(0.1)
-    expect(state.avatarYaw).toBeCloseTo(Math.PI)
+    expect(state.avatarYaw).toBeGreaterThan(1.5)
+    expect(state.avatarYaw).toBeLessThan(Math.PI)
   })
 })

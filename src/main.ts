@@ -2,16 +2,13 @@ import './styles/main.css'
 import { Audio } from './engine/audio'
 import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
-import { SaveStore, SAVE_KEY, type SaveData } from './engine/save'
+import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
 import { TouchControls } from './ui/touch'
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
   const root = document.querySelector<HTMLElement>('#ui')!
-  const hasSavedQuality = (() => {
-    try { return localStorage.getItem(SAVE_KEY) !== null } catch { return false }
-  })()
   const save = new SaveStore()
   const input = new Input(canvas)
   const audio = new Audio()
@@ -24,9 +21,9 @@ async function boot(): Promise<void> {
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button></div></div>
   <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><button data-act="hire">Hire cashier <b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
-  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier &amp; shop fixtures</h2><p>Order products for delivery, or buy shelves, a fridge, and produce stands. Place fixtures on a clear green preview; ROTATE to turn them.</p><div class="delivery-status" id="deliveryStatus"></div><h3>Products</h3><div class="supplier-list" id="supplierRows"></div><h3>Shop fixtures</h3><div class="supplier-list" id="fixtureRows"></div></aside>
-  <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
-  <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><button data-act="settingsClose">Done</button></section>`
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div><h3>Shop fixtures</h3><div class="supplier-list" id="fixtureRows"></div></aside>
+  <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
+  <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Look sensitivity <input name="sensitivity" type="range" min=".2" max="3" step=".1"></label><label>Graphics quality <select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label><button data-act="settingsClose">Done</button></section>`
 
   const show = (selector: string) => {
     for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings')) element.classList.add('hidden')
@@ -38,10 +35,40 @@ async function boot(): Promise<void> {
     element.classList.add('show')
     window.setTimeout(() => element.classList.remove('show'), 2300)
   }
+  const escapeHTML = (value: string) => value.replace(/[&<>\"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]!)
   let game: Game | undefined
   let loop: GameLoop | undefined
   let snap: Snapshot | undefined
   let computerWasOpen = false
+  let catalogCategory = 'All'
+  let catalogQuery = ''
+
+  const renderCatalog = (state: Snapshot) => {
+    const categories = ['All', ...new Set(state.stock.map(product => product.category))]
+    if (!categories.includes(catalogCategory)) catalogCategory = 'All'
+    const filterRoot = root.querySelector<HTMLElement>('#catalogFilters')!
+    filterRoot.innerHTML = categories.map(category => {
+      const count = category === 'All' ? state.stock.length : state.stock.filter(product => product.category === category).length
+      return `<button type="button" class="catalog-filter${category === catalogCategory ? ' is-active' : ''}" data-catalog-filter="${escapeHTML(category)}" aria-pressed="${category === catalogCategory}">${escapeHTML(category)}<span>${count}</span></button>`
+    }).join('')
+    const query = catalogQuery.trim().toLocaleLowerCase()
+    const filtered = state.stock.filter(product => (catalogCategory === 'All' || product.category === catalogCategory) && (!query || `${product.name} ${product.category} ${product.unit ?? ''}`.toLocaleLowerCase().includes(query)))
+    root.querySelector<HTMLElement>('#catalogCount')!.textContent = `${filtered.length} / ${state.stock.length} SKUs`
+    const rows = root.querySelector<HTMLElement>('#supplierRows')!
+    if (!filtered.length) { rows.innerHTML = '<div class="catalog-empty">No matching products. Try another name or category.</div>'; return }
+    rows.innerHTML = filtered.map(product => {
+      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
+      const amount = Math.min(6, Math.max(0, product.max - product.qty - pending - carried), Math.floor(state.cash / product.cost))
+      const requiredFixture = product.category === 'Chilled' ? 'fridge' : product.category === 'Produce' ? 'produce' : null
+      const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
+      const disabled = amount === 0 || !!missingFixture
+      const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : 'a produce stand'}` : amount ? `Order ${amount} · ₹${amount * product.cost}` : 'Stock full / low cash'
+      const shape = product.form ?? 'box'
+      const initials = product.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+      return `<article class="product-card"><div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} / ${product.max} on shelf</span></div><h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p><div class="product-prices"><span>Supplier<strong>₹${product.cost}</strong></span><span>Retail<strong>₹${product.price}</strong></span></div><button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" ${disabled ? 'disabled' : ''}>${action}</button><small class="incoming-note">${pending + carried ? `${pending + carried} incoming / carried` : missingFixture ? 'Requires matching display fixture' : 'Ready for next delivery'}</small></article>`
+    }).join('')
+  }
 
   const update = (state: Snapshot) => {
     snap = state
@@ -82,17 +109,7 @@ async function boot(): Promise<void> {
     carryAction.textContent = 'THROW'
     root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'SCAN / USE'
     root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture)
-    root.querySelector('#supplierRows')!.innerHTML = state.stock.map(product => {
-      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
-      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
-      const amount = Math.min(6, Math.max(0, product.max - product.qty - pending - carried), Math.floor(state.cash / product.cost))
-      const cost = amount * product.cost
-      const requiredFixture = product.category === 'Chilled' ? 'fridge' : product.category === 'Produce' ? 'produce' : null
-      const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
-      const disabled = amount === 0 || state.cash < cost || !!missingFixture
-      const label = missingFixture ? `Buy a ${requiredFixture === 'fridge' ? 'fridge' : 'produce stand'} first` : amount ? `Order ${amount} · ₹${cost}` : 'Shelf full'
-      return `<div class="supplier-row"><span><b>${product.name}</b><small>${product.category} · supplier ₹${product.cost} each · stock ${product.qty}/${product.max}</small><small>Already ordered: ${pending + carried}</small></span><button data-act="orderDelivery" data-id="${product.id}" ${disabled ? 'disabled' : ''}>${label}</button></div>`
-    }).join('')
+    renderCatalog(state)
     root.querySelector('#fixtureRows')!.innerHTML = state.fixtures.map(fixture => {
       const busy = !!state.carrying || !!state.carryingFixture
       const disabled = busy || state.cash < fixture.cost
@@ -101,7 +118,7 @@ async function boot(): Promise<void> {
   }
 
   const [{ Game: GameClass }, { Renderer, suggestQuality }] = await Promise.all([import('./game/game'), import('./engine/renderer')])
-  const quality = matchMedia('(pointer: coarse)').matches ? 'low' : hasSavedQuality ? save.data.quality : suggestQuality()
+  const quality = save.data.qualityChosen ? save.data.quality : suggestQuality()
   if (quality !== save.data.quality) save.update({ quality })
   const renderer = new Renderer(canvas, quality)
   game = new GameClass(renderer, input, audio, update, toast)
@@ -120,6 +137,8 @@ async function boot(): Promise<void> {
   }
 
   root.addEventListener('click', event => {
+    const filter = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-catalog-filter]')
+    if (filter) { catalogCategory = filter.dataset.catalogFilter ?? 'All'; if (snap) renderCatalog(snap); return }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')
     if (!button) return
     audio.unlock()
@@ -149,6 +168,8 @@ async function boot(): Promise<void> {
   })
   root.addEventListener('input', event => {
     const element = event.target as HTMLInputElement
+    if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
+    if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }
     if (element.type === 'range') {
       const patch = { [element.name]: Number(element.value) } as Partial<SaveData>
       save.update(patch)
@@ -156,6 +177,7 @@ async function boot(): Promise<void> {
       audio.setVolumes(save.data.musicVolume, save.data.sfxVolume, save.data.muted)
     }
   })
+  root.querySelector<HTMLSelectElement>('[name="quality"]')!.value = quality
   for (const name of ['musicVolume', 'sfxVolume', 'sensitivity']) {
     const element = root.querySelector<HTMLInputElement>(`[name="${name}"]`)!
     element.value = String(save.data[name as keyof SaveData])

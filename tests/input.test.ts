@@ -113,13 +113,13 @@ describe('input lifecycle', () => {
   it('applies sensitivity and inversion without time-scaling touch look', () => {
     input.sensitivity = 2; input.invertY = true
     input.addTouchLook(10, 20); input.update(1 / 30)
-    expect(input.takeLook()).toEqual({ x: 0.12, y: -0.24 })
+    expect(input.takeLook()).toEqual({ x: 0.12, y: 0.24 })
     expect(input.takeLook().x).toBe(0)
     const axes = pads[0]!.axes as number[]
     axes[2] = 1; axes[3] = -1
     input.update(1 / 30)
     const look = input.takeLook()
-    expect(look.x).toBeCloseTo(0.18); expect(look.y).toBeCloseTo(0.18)
+    expect(look.x).toBeCloseTo(0.18); expect(look.y).toBeCloseTo(-0.18)
   })
 
   it('buffers a keyboard tap until a fixed step consumes it', () => {
