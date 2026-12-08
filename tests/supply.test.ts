@@ -1,17 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { Game, inPlaceAvatarClips, products } from '../src/game/game'
+import { AVATAR_MODEL_FORWARD_YAW, Game, headingFromVelocity, inPlaceAvatarClips, products } from '../src/game/game'
 import type { Audio } from '../src/engine/audio'
 import type { Input } from '../src/engine/input'
 import type { Renderer } from '../src/engine/renderer'
 
 const originalDocument = globalThis.document
 const originalQuantities = products.map(product => product.qty)
+const originalPrices = products.map(product => product.price)
+const originalStorage = globalThis.localStorage
 
 afterEach(() => {
   vi.restoreAllMocks()
-  products.forEach((product, index) => { product.qty = originalQuantities[index] })
+  products.forEach((product, index) => { product.qty = originalQuantities[index]; product.price = originalPrices[index] })
+  if (originalStorage) Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: originalStorage }); else Reflect.deleteProperty(globalThis, 'localStorage')
   if (originalDocument) Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument })
   else Reflect.deleteProperty(globalThis, 'document')
 })
@@ -101,9 +104,9 @@ describe('shop progression and supplier deliveries', () => {
     state.player.set(10.6, 0, 11.6)
     state.interact()
     expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 6 })
-    expect(state.carryMesh?.visible).toBe(false)
+    expect(state.carryMesh?.visible).toBe(true)
     game.render(0, 0.016)
-    expect(state.carryMesh?.visible).toBe(false)
+    expect(state.carryMesh?.visible).toBe(true)
     state.player.set(0, 0, -2.3)
     state.interact()
     expect(game.getStats().carrying?.id).toBe('banana')
@@ -238,6 +241,10 @@ describe('shop progression and supplier deliveries', () => {
     state.spawn = 100
     state.spawnShopper()
     const shopper = state.shoppers[0]
+    expect(shopper.root.position.x).toBe(0)
+    expect(shopper.root.position.z).toBeCloseTo(15.2)
+    let doorSegment = shopper.root.position.clone()
+    for (const waypoint of shopper.path) { expect(state.segmentClear(doorSegment, waypoint)).toBe(true); if (waypoint.z > 13.25) expect(Math.abs(waypoint.x)).toBeLessThan(2.05); doorSegment = waypoint }
     shopper.root.position.set(-3.4, 0, 4)
     state.setShopperTarget(shopper, -3.4, 8.65)
     expect(state.segmentClear(shopper.root.position, shopper.target)).toBe(false)
@@ -289,6 +296,8 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
     while (shopper.phase === 'queue') state.scan(shopper)
     expect(shopper.phase).toBe('leave')
+    expect(shopper.target.x).toBe(0)
+    expect(shopper.target.z).toBeCloseTo(15)
     expect(shopper.scannedProducts).toHaveLength(plan.length)
     expect(shopper.scannedProducts.every((mesh: THREE.Group) => game.scene.children.includes(mesh))).toBe(true)
 
@@ -382,5 +391,59 @@ describe('shop progression and supplier deliveries', () => {
     expect(state.entranceDoorOpen).toBeLessThan(.01)
     expect(state.entranceDoors[0].position.x).toBeCloseTo(closedLeft)
     expect(state.entranceDoors[1].position.x).toBeCloseTo(closedRight)
+  })
+})
+
+
+describe('game autosave, product prices, and avatar direction', () => {
+  it('restores local game progress and applies the selected retail tier', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const mem = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => mem.get(key) ?? null, setItem: (key: string, value: string) => { mem.set(key,value) } } })
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: {x:0,y:0}, takeLook: () => ({x:0,y:0}), consume: () => false, held: () => false } as unknown as Input
+    const audio = { play: vi.fn() } as unknown as Audio
+    const game = new Game(renderer,input,audio,()=>undefined,vi.fn())
+    game.start()
+    const internal = game as unknown as {cash:number;player:THREE.Vector3;persistGameState:()=>void;computerOpen:boolean}
+    internal.cash=987;internal.player.set(2,0,4);internal.computerOpen=true
+    game.setPriceTier('rice','very-high')
+    const highPrice=products.find(p=>p.id==='rice')!.price
+    internal.persistGameState()
+    const restored = new Game(renderer,input,audio,()=>undefined,vi.fn())
+    expect(restored.getStats().cash).toBe(987)
+    expect(restored.getStats().stock.find(p=>p.id==='rice')?.price).toBe(highPrice)
+    expect(restored.getStats().stock.find(p=>p.id==='rice')?.tier).toBe('very-high')
+    expect((restored as unknown as {player:THREE.Vector3}).player.x).toBe(2)
+    expect((restored as unknown as {player:THREE.Vector3}).player.z).toBe(4)
+    products.find(p=>p.id==='rice')!.price=60
+  })
+
+  it('uses a fixed quarter-turn to align the model front with the movement heading and keeps facing when stopped', () => {
+    expect(AVATAR_MODEL_FORWARD_YAW).toBeCloseTo(-Math.PI/2)
+    expect(headingFromVelocity(0,-1,0)).toBeCloseTo(Math.PI)
+    expect(headingFromVelocity(1,0,0)).toBeCloseTo(Math.PI/2)
+    expect(headingFromVelocity(-1,0,0)).toBeCloseTo(-Math.PI/2)
+    expect(headingFromVelocity(0,0,1)).toBe(1)
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const move = {x:0,y:1}
+    const input = {move,takeLook:()=>({x:0,y:0}),consume:()=>false,held:()=>false} as unknown as Input
+    const game = new Game(renderer,input,{play:vi.fn()} as unknown as Audio,()=>undefined,vi.fn())
+    game.start()
+    const internal = game as unknown as {avatarYaw:number}
+    game.step(.2)
+    expect(Math.abs(Math.abs(internal.avatarYaw)-Math.PI)).toBeLessThan(.3)
+    move.y=0;move.x=1;game.step(.2)
+    const side = internal.avatarYaw
+    expect(side).toBeGreaterThan(1)
+    move.x=0;game.step(.5)
+    expect(internal.avatarYaw).toBeCloseTo(side,4)
+    move.x=0;game.step(.5)
+    expect(internal.avatarYaw).toBeCloseTo(side,4)
   })
 })

@@ -22,7 +22,7 @@ async function boot(): Promise<void> {
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button></div></div>
   <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
-  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div><h3>Shop fixtures</h3><div class="supplier-list" id="fixtureRows"></div></aside>
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
   <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Camera-look sensitivity <output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label>Graphics quality <select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label><button data-act="settingsClose">Done</button></section>`
 
@@ -69,6 +69,8 @@ async function boot(): Promise<void> {
   let computerWasOpen = false
   let catalogCategory = 'All'
   let catalogQuery = ''
+  const pricingTiers = ['loss', 'maintain', 'profit', 'very-high'] as const
+  const pricingLabels = ['Loss', 'Maintain', 'Profit', 'Very High']
 
   const renderCatalog = (state: Snapshot) => {
     const categories = ['All', ...new Set(state.stock.map(product => product.category))]
@@ -99,6 +101,9 @@ async function boot(): Promise<void> {
 
   const update = (state: Snapshot) => {
     snap = state
+    const shortage = root.querySelector<HTMLElement>('#shortageAlert')!
+    shortage.classList.toggle('hidden', !state.shortage)
+    shortage.textContent = state.shortage ? `there is shortage of ${state.shortage.name} product` : ''
     root.querySelector('#cash')!.textContent = state.cash.toLocaleString('en-IN')
     root.querySelector('#revenue')!.textContent = state.revenue.toLocaleString('en-IN')
     root.querySelector('#served')!.textContent = String(state.served)
@@ -145,6 +150,7 @@ async function boot(): Promise<void> {
     root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'SCAN / USE'
     root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture)
     renderCatalog(state)
+    root.querySelector('#pricingRows')!.innerHTML = state.stock.filter(product => product.qty > 0).map(product => { const tier = product.tier ?? 'maintain'; const value = pricingTiers.indexOf(tier); return `<label class="pricing-row"><span><b>${escapeHTML(product.name)}</b><small>₹${product.price} retail · ${pricingLabels[value]}</small></span><span class="price-slider"><input type="range" min="0" max="3" step="1" value="${value}" data-price-id="${escapeHTML(product.id)}" aria-label="Price tier for ${escapeHTML(product.name)}"><small>Loss · Maintain · Profit · Very High</small></span><small class="tier-label">${pricingLabels[value]}</small></label>` }).join('') || '<p class="catalog-empty">Restock products before setting retail prices.</p>'
     root.querySelector('#fixtureRows')!.innerHTML = state.fixtures.map(fixture => {
       const busy = !!state.carrying || !!state.carryingFixture
       const disabled = busy || state.cash < fixture.cost
@@ -172,6 +178,8 @@ async function boot(): Promise<void> {
   }
 
   root.addEventListener('click', event => {
+    const tab = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-computer-tab]')
+    if (tab) { for (const button of root.querySelectorAll('[data-computer-tab]')) button.classList.toggle('is-active', button === tab); for (const panel of root.querySelectorAll<HTMLElement>('[data-tab-panel]')) panel.classList.toggle('hidden', panel.dataset.tabPanel !== tab.dataset.computerTab); return }
     const filter = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-catalog-filter]')
     if (filter) { catalogCategory = filter.dataset.catalogFilter ?? 'All'; if (snap) renderCatalog(snap); return }
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-act]')
@@ -205,6 +213,7 @@ async function boot(): Promise<void> {
   root.addEventListener('input', event => {
     const element = event.target as HTMLInputElement
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
+    if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
     if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }
     if (element.type === 'range') {
       const patch = { [element.name]: Number(element.value) } as Partial<SaveData>
