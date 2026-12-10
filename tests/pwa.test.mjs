@@ -7,8 +7,10 @@ const read = relative => readFileSync(fileURLToPath(new URL(relative, import.met
 const manifest = JSON.parse(read('../public/site.webmanifest'))
 
 describe('Android installable app shell', () => {
-  it('declares a standalone app and a relative GitHub Pages-safe scope', () => {
-    expect(manifest.display).toBe('standalone')
+  it('declares an immersive fullscreen Android app with a relative GitHub Pages-safe scope', () => {
+    expect(manifest.display).toBe('fullscreen')
+    expect(manifest.display_override).toEqual(['fullscreen', 'standalone'])
+    expect(manifest.orientation).toBe('landscape')
     expect(manifest.start_url).toBe('./')
     expect(manifest.scope).toBe('./')
     const html = read('../index.html')

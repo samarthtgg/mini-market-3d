@@ -144,6 +144,14 @@ describe('input lifecycle', () => {
     input.setTouchButton('rotate', true); input.update()
     expect(input.consume('rotate')).toBe(true)
   })
+  it('maps V and the fridge touch control to the refrigerator interaction', () => {
+    key('keydown', 'KeyV'); key('keyup', 'KeyV'); input.update()
+    expect(input.consume('fridge')).toBe(true)
+    expect(input.consume('fridge')).toBe(false)
+    input.setTouchButton('fridge', true); input.update()
+    expect(input.consume('fridge')).toBe(true)
+    input.setTouchButton('fridge', false)
+  })
   it('keeps touch movement and one press per touch without repeats', () => {
     input.setTouchMove(0.4, 0.2); input.setTouchButton('jump', true); input.update()
     expect(input.move).toEqual({ x: 0.4, y: 0.2 }); expect(input.consume('jump')).toBe(true)

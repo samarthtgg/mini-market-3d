@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { AVATAR_MODEL_FORWARD_YAW, Game, headingFromVelocity, inPlaceAvatarClips, products, shouldSuppressVeryHighDemand } from '../src/game/game'
+import { createShopperProfile } from '../src/game/customer-ai'
 import type { Audio } from '../src/engine/audio'
 import type { Input } from '../src/engine/input'
 import type { Renderer } from '../src/engine/renderer'
@@ -259,7 +260,7 @@ describe('shop progression and supplier deliveries', () => {
     state.spawn = 100
     state.spawnShopper()
     const shopper = state.shoppers[0]
-    expect(shopper.root.position.x).toBe(0)
+    expect(Math.abs(shopper.root.position.x)).toBeLessThanOrEqual(.75)
     expect(shopper.root.position.z).toBeCloseTo(15.2)
     let doorSegment = shopper.root.position.clone()
     for (const waypoint of shopper.path) { expect(state.segmentClear(doorSegment, waypoint)).toBe(true); if (waypoint.z > 13.25) expect(Math.abs(waypoint.x)).toBeLessThan(2.05); doorSegment = waypoint }
@@ -272,6 +273,7 @@ describe('shop progression and supplier deliveries', () => {
       previous = waypoint
     }
     const plan = shopper.shoppingPlan as { id: string; fixture: { displayedProducts: { id: string; mesh: THREE.Group }[]; mesh: THREE.Group } }[]
+    shopper.profile.returnChance = 0
     expect(plan.length).toBeGreaterThan(0)
     const firstStop = plan[0]
     const firstDisplay = firstStop.fixture.displayedProducts.find(item => item.id === firstStop.id)!
@@ -314,6 +316,7 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
     while (shopper.phase === 'queue') state.scan(shopper)
     expect(shopper.phase).toBe('leave')
+    expect(shopper.root.userData.hasShoppingBag).toBe(true)
     expect(shopper.target.x).toBe(0)
     expect(shopper.target.z).toBeCloseTo(15)
     expect(shopper.scannedProducts).toHaveLength(plan.length)
@@ -482,5 +485,112 @@ describe('game autosave, product prices, and avatar direction', () => {
     expect(internal.avatarYaw).toBeCloseTo(side,4)
     move.x=0;game.step(.5)
     expect(internal.avatarYaw).toBeCloseTo(side,4)
+  })
+})
+
+describe('family shoppers and working refrigerator', () => {
+  it('creates a close-following child with a family profile and opens and closes the glass fridge doors', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const state = game as unknown as {
+      player: THREE.Vector3; fixtures: { id: string; mesh: THREE.Group }[]
+      addPlacedFixture: (id: string, x: number, z: number, yaw: number) => unknown
+      makeShopper: (profile: ReturnType<typeof createShopperProfile>) => { root: THREE.Group; child?: THREE.Group }
+    }
+    const familyProfile = createShopperProfile(() => .56)
+    expect(familyProfile.personality).toBe('family')
+    expect(familyProfile.hasChild).toBe(true)
+    const family = state.makeShopper(familyProfile)
+    expect(family.child).toBeDefined()
+    expect(family.child!.parent).toBe(family.root)
+    expect(family.child!.position.x).toBeCloseTo(-.48)
+    expect(createShopperProfile(() => .44).ageGroup).toBe('teen')
+
+    state.addPlacedFixture('fridge', 4, -2, 0)
+    state.player.set(4, 0, -2)
+    expect(game.getStats().fridgeNearby).toBe(true)
+    const fridge = state.fixtures.find(fixture => fixture.id === 'fridge')!
+    const doors = fridge.mesh.children.filter(child => child.name.includes('fridge-') && child.name.endsWith('-door'))
+    expect(doors).toHaveLength(2)
+    expect((doors[0].children.find(child => (child as THREE.Mesh).isMesh) as THREE.Mesh).material).toMatchObject({ transparent: true })
+
+    game.toggleFridge()
+    expect(game.getStats().fridgeOpen).toBe(true)
+    game.render(0, .2)
+    const openAngle = Math.abs(doors[0].rotation.y)
+    expect(openAngle).toBeGreaterThan(.5)
+    game.toggleFridge()
+    game.render(0, .2)
+    expect(game.getStats().fridgeOpen).toBe(false)
+    expect(Math.abs(doors[0].rotation.y)).toBeLessThan(openAngle)
+  })
+
+  it('returns basket stock when an impatient shopper abandons a long checkout queue', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    game.start()
+    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; updateShoppers: (dt: number) => void; activeCustomer: any }
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.profile.personality = 'impatient'
+    shopper.profile.queueLimit = 2
+    const stop = shopper.shoppingPlan[0]
+    const product = products.find(item => item.id === stop.id)!
+    const before = product.qty
+    const index = stop.fixture.displayedProducts.findIndex((item: { id: string }) => item.id === stop.id)
+    const [display] = stop.fixture.displayedProducts.splice(index, 1)
+    stop.fixture.mesh.remove(display.mesh)
+    stop.fixture.displayCount = stop.fixture.displayedProducts.length
+    product.qty--
+    shopper.basket.add(display.mesh)
+    shopper.basketProducts.push(display.mesh)
+    shopper.items.push(stop.id)
+    shopper.shoppingIndex = shopper.shoppingPlan.length
+    shopper.phase = 'queue'
+    shopper.queueTimer = 13.9
+    shopper.target.copy(shopper.root.position)
+    shopper.path = [shopper.target.clone()]
+    shopper.pathIndex = 0
+    state.activeCustomer = shopper
+
+    state.updateShoppers(.2)
+    expect(shopper.phase).toBe('leave')
+    expect(shopper.items).toHaveLength(0)
+    expect(product.qty).toBe(before)
+    expect(stop.fixture.displayedProducts.some((item: { id: string }) => item.id === stop.id)).toBe(true)
+    expect(state.activeCustomer).toBeNull()
+  })
+
+  it('finds a stocked alternative when a planned product shelf is empty', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const toast = vi.fn()
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, toast)
+    game.start()
+    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; completeShoppingStop: (shopper: any) => void }
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    const missing = shopper.shoppingPlan[0]
+    const missingProduct = products.find(item => item.id === missing.id)!
+    missingProduct.qty = 0
+    shopper.profile.returnChance = 0
+    shopper.shoppingPlan = [missing]
+
+    state.completeShoppingStop(shopper)
+    expect(shopper.shoppingPlan[0].id).not.toBe(missing.id)
+    expect(shopper.shoppingPlan[0].fixture.displayedProducts.some((item: { id: string }) => item.id === shopper.shoppingPlan[0].id)).toBe(true)
+    expect(shopper.shoppingIndex).toBe(0)
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('shelf was empty'))
   })
 })
