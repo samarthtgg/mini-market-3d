@@ -232,8 +232,116 @@ export class Game {
   const clock=new THREE.Mesh(new THREE.CircleGeometry(.42,24),mat('#faf6e9'));clock.position.set(13,4.5,-15.25);this.scene.add(clock);this.sign('SPECIAL OFFERS','Weekend value • Save more',5,4.5,-14.9,4.5,'#b63732')
  }
  private fixtureLabel(title:string,subtitle:string,color:string):THREE.Mesh{const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=320;const ctx=canvas.getContext('2d')!;ctx.fillStyle=color;ctx.fillRect(0,0,512,160);ctx.fillStyle='#fff8e9';ctx.textAlign='center';ctx.font='900 88px system-ui';ctx.shadowColor='#102b26';ctx.shadowBlur=8;ctx.fillText(title,512,132,968);ctx.shadowBlur=0;ctx.font='700 46px system-ui';ctx.fillText(subtitle,512,244,968);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;return new THREE.Mesh(new THREE.PlaneGeometry(1.5,.48),new THREE.MeshStandardMaterial({map:texture,emissive:'#ffffff',emissiveMap:texture,emissiveIntensity:.72,roughness:.75,side:THREE.DoubleSide}))}
- private makeFixtureMesh(id:FixtureId,ghost=false):THREE.Group{const group=new THREE.Group(),add=(w:number,h:number,d:number,color:string,x:number,y:number,z:number)=>{const mesh=box(w,h,d,color);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh};if(id==='shelf'){const frame=new THREE.MeshStandardMaterial({color:'#31584e',metalness:.38,roughness:.34}),warmWood=new THREE.MeshStandardMaterial({color:'#c99a62',roughness:.54}),tray=new THREE.MeshStandardMaterial({color:'#f1e5ce',roughness:.48}),back=new THREE.MeshStandardMaterial({color:'#ece8dd',roughness:.8});const addMaterial=(w:number,h:number,d:number,material:THREE.Material,x:number,y:number,z:number)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh};for(const x of [-.79,.79]){addMaterial(.09,1.96,.09,frame,x,.98,-.02);addMaterial(.15,.08,1.18,warmWood,x,.07,0);addMaterial(.10,.08,.10,frame,x,.13,-.50)}addMaterial(1.48,1.70,.045,back,0,1.02,-.53);for(const y of [.27,.85,1.43]){addMaterial(1.5,.07,.98,tray,0,y,0);addMaterial(1.52,.09,.075,frame,0,y+.055,.49);addMaterial(1.42,.035,.018,warmWood,0,y+.108,.535);addMaterial(1.42,.045,.025,back,0,y-.055,.54)}addMaterial(1.6,.14,.14,frame,0,1.84,.04);addMaterial(1.52,.10,.11,warmWood,0,1.96,.04);const top=this.fixtureLabel('MARKET PICKS','GROCERIES • DAILY ESSENTIALS','#176b58');top.scale.set(1.38,.32,1);top.position.set(0,1.96,.105);group.add(top);for(const x of [-.62,-.22,.22,.62]){const cap=add(.03,1.78,.06,'#d4a34d',x,1.03,.56);(cap.material as THREE.MeshStandardMaterial).roughness=.45}}else if(id==='fridge'){const steel='#718f91';add(1.93,1.86,.98,'#586765',0,.94,-.02);add(.08,1.9,1.04,steel,-.97,.95,0);add(.08,1.9,1.04,steel,.97,.95,0);add(1.94,.1,1.08,steel,0,1.90,0);add(1.94,.12,1.08,'#455451',0,.06,0);add(1.75,1.62,.035,'#d7e4de',0,.97,-.49);for(const y of [.43,.91,1.39]){add(1.72,.035,.84,'#dce6df',0,y,0);add(1.72,.025,.04,'#9db2ac',0,y+.04,.40)}const glass=add(1.76,1.65,.025,'#b7d8d9',0,.98,.51);(glass.material as THREE.MeshStandardMaterial).transparent=true;(glass.material as THREE.MeshStandardMaterial).opacity=.23;(glass.material as THREE.MeshStandardMaterial).roughness=.12;add(.035,.58,.045,'#e5ede8',.79,1.0,.55);for(const x of [-.82,.82]){const led=add(.035,1.5,.035,'#f7f6dd',x,1.0,.43);(led.material as THREE.MeshStandardMaterial).emissive.set('#fff0a9');(led.material as THREE.MeshStandardMaterial).emissiveIntensity=.35}add(1.9,.18,.13,'#266e73',0,1.94,.53);const label=this.fixtureLabel('CHILLED','MILK • DRINKS','#246f78');label.position.set(0,1.94,.605);group.add(label)}else{add(1.62,.50,1.08,'#80502f',0,.30,0);add(1.72,.09,1.15,'#d5a66e',0,.59,0);for(const x of [-.55,0,.55]){add(.48,.09,.82,'#a36a3d',x,.70,.03);add(.45,.08,.04,'#7a4b2c',x,.78,.45);add(.04,.16,.85,'#7a4b2c',x-.23,.75,.03);add(.04,.16,.85,'#7a4b2c',x+.23,.75,.03)}add(1.72,.07,.05,'#553c2a',0,.68,.58);const label=this.fixtureLabel('FRESH PRODUCE','FARM TODAY','#3f7745');label.position.set(0,.91,.60);group.add(label)}if(ghost)group.traverse(object=>{if((object as THREE.Mesh).isMesh){const mesh=object as THREE.Mesh,original=mesh.material as THREE.MeshStandardMaterial;const material=original.clone();material.transparent=true;material.opacity=.48;material.depthWrite=false;material.emissive.set('#6bd39a');material.emissiveIntensity=.22;mesh.material=material}});return group}
- private addPlacedFixture(id:FixtureId,x:number,z:number,yaw:number,mesh=this.makeFixtureMesh(id),displayCount=0,displayedProducts:DisplayedProduct[]=[]):PlacedFixture{const def=fixtureCatalog.find(f=>f.id===id)!;mesh.position.set(x,0,z);mesh.rotation.y=yaw;this.scene.add(mesh);const fixture:PlacedFixture={id,name:def.name,mesh,x,z,yaw,displayCount,displayedProducts};this.fixtures.push(fixture);const rotated=Math.abs(Math.sin(yaw))>.5;this.obstacles.push({x,z,w:(rotated?def.depth:def.width),d:(rotated?def.width:def.depth)});this.repathShoppers();return fixture}
+ private makeFixtureMesh(id:FixtureId,ghost=false):THREE.Group{
+  const group=new THREE.Group()
+  const add=(w:number,h:number,d:number,color:string,x:number,y:number,z:number)=>{
+   const mesh=box(w,h,d,color);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh
+  }
+  const addMaterial=(w:number,h:number,d:number,material:THREE.Material,x:number,y:number,z:number)=>{
+   const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh
+  }
+  if(id==='shelf'){
+   const frame=new THREE.MeshStandardMaterial({color:'#31584e',metalness:.62,roughness:.32})
+   const shelfMetal=new THREE.MeshStandardMaterial({color:'#d9ded8',metalness:.48,roughness:.38})
+   const warmWood=new THREE.MeshStandardMaterial({color:'#c99a62',roughness:.54})
+   const tray=new THREE.MeshStandardMaterial({color:'#f1e5ce',roughness:.48})
+   const back=new THREE.MeshStandardMaterial({color:'#ece8dd',roughness:.8})
+   for(const x of [-.79,.79]){
+    addMaterial(.09,1.96,.09,frame,x,.98,-.02)
+    addMaterial(.15,.08,1.18,warmWood,x,.07,0)
+    addMaterial(.10,.08,.10,frame,x,.13,-.50)
+    addMaterial(.12,.06,.12,shelfMetal,x,.035,.02)
+    for(const y of [.28,.86,1.44])addMaterial(.055,.13,.055,frame,x,y,-.42)
+   }
+   addMaterial(1.48,1.70,.045,back,0,1.02,-.53)
+   for(const y of [.27,.85,1.43]){
+    addMaterial(1.5,.07,.98,tray,0,y,0)
+    addMaterial(1.52,.09,.075,frame,0,y+.055,.49)
+    addMaterial(1.42,.035,.018,warmWood,0,y+.108,.535)
+    addMaterial(1.42,.045,.025,back,0,y-.055,.54)
+    addMaterial(1.35,.035,.055,shelfMetal,0,y-.105,-.40)
+    for(const x of [-.55,.55])addMaterial(.055,.12,.10,frame,x,y-.09,-.40)
+    const priceRail=add(1.36,.075,.025,'#f8f5e9',0,y-.005,.548)
+    priceRail.material=new THREE.MeshStandardMaterial({color:'#fffdf4',roughness:.72})
+   }
+   addMaterial(1.6,.14,.14,frame,0,1.84,.04)
+   addMaterial(1.52,.10,.11,warmWood,0,1.96,.04)
+   const top=this.fixtureLabel('MARKET PICKS','GROCERIES • DAILY ESSENTIALS','#176b58')
+   top.scale.set(1.38,.32,1);top.position.set(0,1.96,.105);group.add(top)
+   for(const x of [-.62,-.22,.22,.62]){
+    add(.03,1.78,.06,'#d4a34d',x,1.03,.56)
+    add(.035,.11,.10,'#b68a4e',x,.12,.04)
+   }
+   for(const z of [-.42,.42])addMaterial(1.45,.035,.035,frame,0,1.78,z)
+  }else if(id==='fridge'){
+   const steel=new THREE.MeshStandardMaterial({color:'#718f91',metalness:.72,roughness:.27})
+   const darkSteel=new THREE.MeshStandardMaterial({color:'#455451',metalness:.58,roughness:.38})
+   const interior=new THREE.MeshStandardMaterial({color:'#dce6df',metalness:.12,roughness:.42})
+   const glassMat=new THREE.MeshStandardMaterial({color:'#b7d8d9',metalness:.18,roughness:.12,transparent:true,opacity:.19,depthWrite:false})
+   addMaterial(1.93,1.86,.98,darkSteel,0,.94,-.02)
+   addMaterial(1.82,1.72,.84,interior,0,.99,-.015)
+   addMaterial(.08,1.9,1.04,steel,-.97,.95,0)
+   addMaterial(.08,1.9,1.04,steel,.97,.95,0)
+   addMaterial(1.94,.1,1.08,steel,0,1.90,0)
+   addMaterial(1.94,.12,1.08,darkSteel,0,.06,0)
+   addMaterial(1.75,1.62,.035,'#d7e4de',0,.97,-.49)
+   for(const y of [.43,.91,1.39]){
+    addMaterial(1.72,.035,.84,interior,0,y,0)
+    addMaterial(1.72,.025,.04,steel,0,y+.04,.40)
+    addMaterial(1.72,.025,.04,darkSteel,0,y-.04,-.39)
+   }
+   addMaterial(.035,1.52,.04,steel,0,1.0,.48)
+   addMaterial(.035,1.52,.04,steel,-.88,1.0,.48)
+   addMaterial(.035,1.52,.04,steel,.88,1.0,.48)
+   addMaterial(.86,1.65,.025,glassMat,-.44,.98,.515)
+   addMaterial(.86,1.65,.025,glassMat,.44,.98,.515)
+   for(const x of [-.04,.82]){
+    addMaterial(.035,.62,.045,steel,x,1.0,.555)
+    addMaterial(.055,.12,.06,darkSteel,x,1.0,.58)
+   }
+   for(const x of [-.82,.82]){
+    const led=add(.035,1.5,.035,'#fff5c9',x,1.0,.43)
+    ;(led.material as THREE.MeshStandardMaterial).emissive.set('#fff0a9')
+    ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity=.65
+   }
+   addMaterial(1.9,.18,.13,'#266e73',0,1.94,.53)
+   const label=this.fixtureLabel('CHILLED','MILK • DRINKS','#246f78')
+   label.position.set(0,1.94,.605);group.add(label)
+   addMaterial(1.45,.12,.035,darkSteel,0,.16,.55)
+   for(let i=0;i<11;i++)addMaterial(.025,.12,.025,steel,-.65+i*.13,.16,.575)
+   for(const x of [-.78,.78])for(const y of [.18,1.72])addMaterial(.06,.12,.06,darkSteel,x,y,.52)
+  }else{
+   const wood=new THREE.MeshStandardMaterial({color:'#80502f',roughness:.72})
+   const lightWood=new THREE.MeshStandardMaterial({color:'#d5a66e',roughness:.64})
+   const trim=new THREE.MeshStandardMaterial({color:'#68452f',roughness:.7})
+   addMaterial(1.62,.50,1.08,wood,0,.30,0)
+   addMaterial(1.72,.09,1.15,lightWood,0,.59,0)
+   for(const x of [-.55,0,.55]){
+    addMaterial(.48,.09,.82,lightWood,x,.70,.03)
+    addMaterial(.45,.08,.04,trim,x,.78,.45)
+    addMaterial(.04,.16,.85,trim,x-.23,.75,.03)
+    addMaterial(.04,.16,.85,trim,x+.23,.75,.03)
+    addMaterial(.42,.025,.72,wood,x,.755,.03)
+   }
+   addMaterial(1.72,.07,.05,trim,0,.68,.58)
+   for(const x of [-.78,.78])for(const z of [-.48,.48])addMaterial(.08,.58,.08,trim,x,.31,z)
+   addMaterial(1.65,.035,.06,lightWood,0,.12,.55)
+   const label=this.fixtureLabel('FRESH PRODUCE','FARM TODAY','#3f7745')
+   label.position.set(0,.91,.60);group.add(label)
+   for(const x of [-.48,0,.48]){
+    addMaterial(.035,.24,.035,trim,x,.78,.56)
+   }
+  }
+  if(ghost)group.traverse(object=>{
+   if((object as THREE.Mesh).isMesh){
+    const mesh=object as THREE.Mesh
+    const original=mesh.material as THREE.MeshStandardMaterial
+    const material=original.clone();material.transparent=true;material.opacity=.48;material.depthWrite=false
+    material.emissive.set('#6bd39a');material.emissiveIntensity=.22;mesh.material=material
+   }
+  })
+  return group
+ } private addPlacedFixture(id:FixtureId,x:number,z:number,yaw:number,mesh=this.makeFixtureMesh(id),displayCount=0,displayedProducts:DisplayedProduct[]=[]):PlacedFixture{const def=fixtureCatalog.find(f=>f.id===id)!;mesh.position.set(x,0,z);mesh.rotation.y=yaw;this.scene.add(mesh);const fixture:PlacedFixture={id,name:def.name,mesh,x,z,yaw,displayCount,displayedProducts};this.fixtures.push(fixture);const rotated=Math.abs(Math.sin(yaw))>.5;this.obstacles.push({x,z,w:(rotated?def.depth:def.width),d:(rotated?def.width:def.depth)});this.repathShoppers();return fixture}
  private updateFixturePreview():void{
   const preview=this.previewFixture
   if(!preview||!this.carryingFixture){if(this.fixturePreviewMarker)this.fixturePreviewMarker.visible=false;return}
