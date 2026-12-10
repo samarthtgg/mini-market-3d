@@ -39,6 +39,7 @@ describe('Android installable app shell', () => {
     expect(main).toContain("window.addEventListener('beforeinstallprompt'")
     expect(main).toContain("case 'install': void installApp()")
     const worker = read('../public/sw.js')
+    expect(worker).toContain("const CACHE_NAME = 'market-day-pwa-v3'")
     expect(worker).toContain("new URL('./', self.registration.scope)")
     expect(worker).toContain("request.mode === 'navigate'")
     expect(worker).toContain("caches.match(APP_ROOT.href)")

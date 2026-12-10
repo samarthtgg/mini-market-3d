@@ -515,8 +515,10 @@ describe('family shoppers and working refrigerator', () => {
     expect(game.getStats().fridgeNearby).toBe(true)
     const fridge = state.fixtures.find(fixture => fixture.id === 'fridge')!
     const doors = fridge.mesh.children.filter(child => child.name.includes('fridge-') && child.name.endsWith('-door'))
-    expect(doors).toHaveLength(2)
-    expect((doors[0].children.find(child => (child as THREE.Mesh).isMesh) as THREE.Mesh).material).toMatchObject({ transparent: true })
+    expect(doors).toHaveLength(1)
+    expect((doors[0].getObjectByName('fridge-glass-door-pane') as THREE.Mesh).material).toMatchObject({ transparent: true })
+    expect(fridge.mesh.getObjectByName('fridge-temperature-display')).toBeDefined()
+    expect(fridge.mesh.getObjectByName('fridge-interior-light')).toBeDefined()
 
     game.toggleFridge()
     expect(game.getStats().fridgeOpen).toBe(true)
