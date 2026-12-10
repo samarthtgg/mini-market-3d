@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { AVATAR_MODEL_FORWARD_YAW, Game, headingFromVelocity, inPlaceAvatarClips, products } from '../src/game/game'
+import { AVATAR_MODEL_FORWARD_YAW, Game, headingFromVelocity, inPlaceAvatarClips, products, shouldSuppressVeryHighDemand } from '../src/game/game'
 import type { Audio } from '../src/engine/audio'
 import type { Input } from '../src/engine/input'
 import type { Renderer } from '../src/engine/renderer'
@@ -52,7 +52,8 @@ describe('shop progression and supplier deliveries', () => {
     game.start()
 
     const state = game as unknown as {
-      player: THREE.Vector3; cash: number; yaw: number; interact: () => void
+      player: THREE.Vector3; playerMesh: THREE.Group; cash: number; yaw: number; interact: () => void
+      carrying?: { id: string; qty: number; mesh: THREE.Group }; carryHands?: THREE.Group
       fixtures: { id: string; mesh: THREE.Group; displayCount: number }[]
       deliveries: { id: string; qty: number; mesh: THREE.Group }[]
       droppedPackages: { id: string; qty: number; mesh: THREE.Group }[]
@@ -119,6 +120,8 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     expect(game.getStats().carrying).toBeNull()
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(6)
+    expect(state.carryMesh).toBeUndefined()
+    expect(state.carryHands).toBeUndefined()
 
     // Throw another parcel, recover it, then stock it again.
     state.player.set(-11, 0, -10.2)
@@ -153,7 +156,21 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     state.player.set(8, 0, 0)
     state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(15)
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 3 })
+    expect(state.carryMesh?.parent).toBe(state.playerMesh)
+
+    // The last free slot accepts one item; the next attempt against the full fixture is refused.
+    state.interact()
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(16)
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 2 })
+    expect(state.carryMesh?.parent).toBe(state.playerMesh)
+    state.interact()
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(16)
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 2 })
+    game.placeOrThrow()
+    state.droppedPackages.length = 0
+    state.player.set(8, 0, 0)
 
     // Fixtures can be thrown and recovered, preserving any products displayed on them.
     const stand = state.fixtures.find(fixture => fixture.id === 'produce')!
@@ -194,6 +211,7 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     expect(game.getStats().stock.find(product => product.id === 'bread')?.qty).toBe(18)
     expect(game.getStats().carrying).toEqual({ id: 'bread', qty: 1 })
+    expect(state.carryMesh?.parent).toBe(state.playerMesh)
     expect(audio.play).toHaveBeenCalled()
     expect(toast).toHaveBeenCalled()
   })
@@ -396,6 +414,25 @@ describe('shop progression and supplier deliveries', () => {
 
 
 describe('game autosave, product prices, and avatar direction', () => {
+  it('suppresses 98% of very-high-price demand, exempts shortage items, and toggles both camera views', () => {
+    expect(shouldSuppressVeryHighDemand(.979, false)).toBe(true)
+    expect(shouldSuppressVeryHighDemand(.98, false)).toBe(false)
+    expect(shouldSuppressVeryHighDemand(0, true)).toBe(false)
+
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    game.start()
+    expect(game.getStats().camera).toBe('third')
+    game.setCamera()
+    expect(game.getStats().camera).toBe('first')
+    game.setCamera()
+    expect(game.getStats().camera).toBe('third')
+  })
+
   it('restores local game progress and applies the selected retail tier', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
