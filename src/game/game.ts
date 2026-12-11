@@ -335,22 +335,23 @@ export class Game {
  private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.6,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],scannedProducts:[],items:[],shoppingPlan,shoppingIndex:0,scanned:0,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
  private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,dt:number):THREE.Vector3{
   if(toward.lengthSq()<.001)return new THREE.Vector3()
-  const desired=toward.clone().normalize(),horizon=1.35,probeTime=Math.max(.35,Math.min(.62,dt*5)),angles=[0,.32*c.avoidanceSide,-.32*c.avoidanceSide,.68*c.avoidanceSide,-.68*c.avoidanceSide,1.05*c.avoidanceSide,-1.05*c.avoidanceSide,1.48*c.avoidanceSide,-1.48*c.avoidanceSide,2.1*c.avoidanceSide,-2.1*c.avoidanceSide,Math.PI],fractions=[1,.78,.55]
+  const desired=toward.clone().normalize(),horizon=1.35,probeTime=Math.max(.35,Math.min(.62,dt*5)),angles=[0,.28*c.avoidanceSide,-.28*c.avoidanceSide,.62*c.avoidanceSide,-.62*c.avoidanceSide,1.0*c.avoidanceSide,-1.0*c.avoidanceSide,1.38*c.avoidanceSide,-1.38*c.avoidanceSide],fractions=[1,.78,.55],previousDirection=c.velocity.lengthSq()>.09?c.velocity.clone().normalize():desired
   let best=new THREE.Vector3(),bestScore=-Infinity
   for(const angle of angles)for(const fraction of fractions){
    const direction=desired.clone().applyAxisAngle(new THREE.Vector3(0,1,0),angle),candidateVelocity=direction.multiplyScalar(speed*fraction),probe=c.root.position.clone().addScaledVector(candidateVelocity,probeTime)
    if(!this.segmentClear(c.root.position,probe))continue
+   const forwardAlignment=candidateVelocity.clone().normalize().dot(desired)
+   if(forwardAlignment<.12)continue
    let collisionCost=0
    for(const other of this.shoppers){
     if(other===c||other.phase==='leave'&&c.phase==='leave'&&other.root.position.distanceTo(c.root.position)>2.4)continue
     const relativePosition=other.root.position.clone().sub(c.root.position),relativeVelocity=other.velocity.clone().sub(candidateVelocity),denominator=relativeVelocity.lengthSq(),closestTime=denominator>.0001?clamp(-relativePosition.dot(relativeVelocity)/denominator,0,horizon):0,closest=relativePosition.addScaledVector(relativeVelocity,closestTime).length(),minimumGap=.88
     if(closest<minimumGap){const overlap=minimumGap-closest;collisionCost+=overlap*overlap*17+(closestTime<horizon*.35?1.1:0)}
    }
-   const alignment=candidateVelocity.dot(desired),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide ? 0.045 : 0,slowCost=(1-fraction)*.42,score=alignment*2.2-collisionCost-slowCost+sideBias
+   const alignment=candidateVelocity.dot(desired),continuity=previousDirection.dot(candidateVelocity.clone().normalize()),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide ? 0.08 : 0,oppositeSidePenalty=Math.abs(angle)>.2&&Math.sign(angle)!==c.avoidanceSide?0.12:0,slowCost=(1-fraction)*.42,score=alignment*2.4+continuity*.7-collisionCost-slowCost+sideBias-oppositeSidePenalty
    if(score>bestScore){bestScore=score;best.copy(candidateVelocity)}
   }
-  if(best.lengthSq()>.001&&best.clone().normalize().dot(desired)<.35)c.avoidanceSide*=-1
-  if(best.lengthSq()<.001&&this.segmentClear(c.root.position,c.root.position.clone().addScaledVector(desired,speed*probeTime)))best.copy(desired).multiplyScalar(speed*.45)
+  if(best.lengthSq()<.001)return new THREE.Vector3()
   return best
  }
  private recoverShopperPath(c:Shopper):boolean{
