@@ -1,8 +1,10 @@
-name: Deploy game to GitHub Pages
+name: Deploy live game and isolated checkout preview
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - fix/checkout-queue-front-gating
   workflow_dispatch:
 
 permissions:
@@ -18,8 +20,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out live main branch
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: source-main
+      - name: Check out checkout-fix branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/checkout-queue-front-gating
+          path: source-preview
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
@@ -33,21 +43,26 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Stage the manager model for static hosting
+      - name: Build both versions without mixing source files
+        shell: bash
         run: |
-          mkdir -p public/assets/models
-          cp assets/models/store-manager-animated.glb public/assets/models/store-manager-animated.glb
-      - name: Build game
-        run: pnpm build
-        env:
-          VITE_MANAGER_MODEL_URL: ./assets/models/store-manager-animated.glb
+          set -euo pipefail
+          for dir in source-main source-preview; do
+            (
+              cd "$dir"
+              pnpm install --frozen-lockfile
+              mkdir -p public/assets/models
+              cp assets/models/store-manager-animated.glb public/assets/models/store-manager-animated.glb
+              VITE_MANAGER_MODEL_URL=./assets/models/store-manager-animated.glb pnpm build
+            )
+          done
+          mkdir -p site/preview
+          cp -a source-main/dist/. site/
+          cp -a source-preview/dist/. site/preview/
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
@@ -59,6 +74,6 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Deploy to GitHub Pages
+      - name: Deploy live game plus isolated preview
         id: deployment
         uses: actions/deploy-pages@v4

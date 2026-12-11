@@ -1,0 +1,45 @@
+name: Customer AI checks
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Stage manager model for the production build
+        run: |
+          mkdir -p public/assets/models
+          cp assets/models/store-manager-animated.glb public/assets/models/store-manager-animated.glb
+      - name: Type check
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Targeted customer navigation tests
+        if: always()
+        run: pnpm exec vitest run tests/shopper-queue.test.ts tests/customer-ai.test.ts tests/queue.test.ts
+      - name: Production build
+        if: always()
+        run: pnpm build
+        env:
+          VITE_MANAGER_MODEL_URL: ./assets/models/store-manager-animated.glb
