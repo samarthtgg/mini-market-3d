@@ -66,4 +66,21 @@ export const productCatalog: StockItem[] = [
   { id: 'shampoo', name: 'Herbal Shampoo', category: 'Personal Care', price: 88, cost: 58, qty: 0, max: 18, color: '#7c9b54', form: 'bottle', unit: '180 ml' },
   { id: 'toothpaste', name: 'Mint Toothpaste', category: 'Personal Care', price: 56, cost: 35, qty: 0, max: 18, color: '#67a6ad', form: 'carton', unit: '150 g' },
   { id: 'hair-oil', name: 'Coconut Hair Oil', category: 'Personal Care', price: 78, cost: 49, qty: 0, max: 18, color: '#b3853e', form: 'bottle', unit: '200 ml' },
+
+  // New hat and cap collection for the premium hatstand.
+  { id: 'fedora', name: 'Classic Fedora Hat', category: 'Accessories', price: 185, cost: 112, qty: 0, max: 18, color: '#4b4038', form: 'hat', unit: '1 pc' },
+  { id: 'bucket-hat', name: 'Canvas Bucket Hat', category: 'Accessories', price: 145, cost: 86, qty: 0, max: 18, color: '#d1b58a', form: 'hat', unit: '1 pc' },
+  { id: 'beanie', name: 'Winter Knit Beanie', category: 'Accessories', price: 125, cost: 72, qty: 0, max: 18, color: '#536b80', form: 'hat', unit: '1 pc' },
+  { id: 'sunhat', name: 'Wide-Brim Sun Hat', category: 'Accessories', price: 210, cost: 128, qty: 0, max: 18, color: '#c9a56d', form: 'hat', unit: '1 pc' },
+  { id: 'cowboy-hat', name: 'Western Cowboy Hat', category: 'Accessories', price: 240, cost: 148, qty: 0, max: 18, color: '#8a5b37', form: 'hat', unit: '1 pc' },
+  { id: 'beret', name: 'French Beret', category: 'Accessories', price: 165, cost: 98, qty: 0, max: 18, color: '#7c3e49', form: 'hat', unit: '1 pc' },
+  { id: 'cloche-hat', name: 'Vintage Cloche Hat', category: 'Accessories', price: 195, cost: 118, qty: 0, max: 18, color: '#665849', form: 'hat', unit: '1 pc' },
+  { id: 'pork-pie-hat', name: 'Pork Pie Hat', category: 'Accessories', price: 205, cost: 122, qty: 0, max: 18, color: '#303a43', form: 'hat', unit: '1 pc' },
+  { id: 'floppy-hat', name: 'Floppy Beach Hat', category: 'Accessories', price: 175, cost: 104, qty: 0, max: 18, color: '#d8c49b', form: 'hat', unit: '1 pc' },
+  { id: 'flat-cap', name: 'Heritage Flat Cap', category: 'Accessories', price: 155, cost: 92, qty: 0, max: 18, color: '#65715a', form: 'hat', unit: '1 pc' },
+  { id: 'sport-cap', name: 'Sport Baseball Cap', category: 'Accessories', price: 95, cost: 54, qty: 0, max: 18, color: '#df443d', form: 'cap', unit: '1 pc' },
+  { id: 'navy-cap', name: 'Navy Everyday Cap', category: 'Accessories', price: 89, cost: 50, qty: 0, max: 18, color: '#294a73', form: 'cap', unit: '1 pc' },
+  { id: 'mesh-cap', name: 'Mesh Trucker Cap', category: 'Accessories', price: 105, cost: 62, qty: 0, max: 18, color: '#e7e1d4', form: 'cap', unit: '1 pc' },
+  { id: 'running-cap', name: 'Lightweight Running Cap', category: 'Accessories', price: 115, cost: 68, qty: 0, max: 18, color: '#46a37c', form: 'cap', unit: '1 pc' },
+  { id: 'logo-cap', name: 'Classic Logo Cap', category: 'Accessories', price: 99, cost: 58, qty: 0, max: 18, color: '#d6a53c', form: 'cap', unit: '1 pc' },
 ]
