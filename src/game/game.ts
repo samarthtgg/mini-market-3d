@@ -301,10 +301,10 @@ export class Game {
   const stop=shopper.shoppingPlan[shopper.shoppingIndex]
   if(!stop){this.finishShoppingTrip(shopper);return}
   this.releaseReservation(stop.id)
-  const product=products.find(item=>item.id===stop.id),displayIndex=stop.fixture.displayedProducts.findIndex(item=>item.id===stop.id)
-  if(!product||product.qty<=0||!this.fixtures.includes(stop.fixture)||displayIndex<0){
+  const product=products.find(item=>item.id===stop.id),displayIndex=stop.fixture.displayedProducts.findIndex(item=>item.id===stop.id),priceTooHigh=!!product&&(shopper.profile.personality==='budget'||shopper.profile.personality==='careful')&&product.price>(this.basePrices.get(product.id)??product.price)*1.28
+  if(!product||product.qty<=0||!this.fixtures.includes(stop.fixture)||displayIndex<0||priceTooHigh){
    const alternative=this.findShopperAlternative(shopper,stop)
-   if(alternative){shopper.shoppingPlan[shopper.shoppingIndex]=alternative;this.stockReservations.set(alternative.id,(this.stockReservations.get(alternative.id)??0)+1);const approach=this.getFixtureApproachPoint(alternative.fixture,shopper.root.position);if(approach){shopper.timer=shopper.profile.browseSeconds*(.75+Math.random()*.65);this.setShopperTarget(shopper,approach.x,approach.z);this.toast(`That shelf was empty. ${shopper.profile.personality==='budget'?'Looking for a better-value option nearby.':'Checking a stocked alternative nearby.'}`);this.publish();return}this.releaseReservation(alternative.id)}
+   if(alternative){shopper.shoppingPlan[shopper.shoppingIndex]=alternative;this.stockReservations.set(alternative.id,(this.stockReservations.get(alternative.id)??0)+1);const approach=this.getFixtureApproachPoint(alternative.fixture,shopper.root.position);if(approach){shopper.timer=shopper.profile.browseSeconds*(.75+Math.random()*.65);this.setShopperTarget(shopper,approach.x,approach.z);this.toast(priceTooHigh?'That price is too high. Comparing a cheaper alternative.':'That shelf was empty. Checking a stocked alternative nearby.');this.publish();return}this.releaseReservation(alternative.id)}
   }else{
    const [display]=stop.fixture.displayedProducts.splice(displayIndex,1)
    stop.fixture.mesh.remove(display.mesh)
@@ -402,7 +402,7 @@ export class Game {
 private updateThief(dt:number):void{
   if(!this.thief){this.thiefCooldown-=dt;if(this.thiefCooldown<=0)this.spawnThief();return}
   const thief=this.thief;thief.elapsed+=dt;
-  if(thief.elapsed>=1&&!thief.stolen.length){
+  if(thief.elapsed>=1&&!thief.exiting){
     const fixture=thief.targetFixture,display=fixture.displayedProducts.pop();
     if(display){
       fixture.mesh.remove(display.mesh);fixture.displayCount=fixture.displayedProducts.length;
