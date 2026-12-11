@@ -35,7 +35,11 @@ jobs:
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm test
+      - name: Targeted customer navigation tests
+        if: always()
+        run: pnpm exec vitest run tests/shopper-queue.test.ts tests/customer-ai.test.ts src/game/queue.test.ts
       - name: Production build
+        if: always()
         run: pnpm build
         env:
           VITE_MANAGER_MODEL_URL: ./assets/models/store-manager-animated.glb
