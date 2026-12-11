@@ -35,9 +35,11 @@ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 const productLabelCache=new Map<string,THREE.MeshStandardMaterial>()
 const QUEUE_BASE_Z=8.65
 const QUEUE_SPACING=1.25
-// Compact aisles are valid; reject only actual fixture overlap plus the original placement margin.
-const SHOPPER_FIXTURE_CLEARANCE=.18
-const SHOPPER_NAV_RADIUS=.14
+// Keep fixtures far enough apart for a shopper (including the carried basket) to pass.
+ // Navigation clearance is deliberately larger than the rendered body radius so routes
+ // do not send shoppers through gaps that look open to a point-agent but are not traversable.
+const SHOPPER_FIXTURE_CLEARANCE=.55
+const SHOPPER_NAV_RADIUS=.34
 export const inPlaceAvatarClips=(clips:THREE.AnimationClip[]):THREE.AnimationClip[]=>clips.map(clip=>{const copy=clip.clone();copy.tracks=copy.tracks.filter(track=>!/^Root\.(position|quaternion|scale)$/.test(track.name));return copy})
 export const AVATAR_MODEL_FORWARD_YAW = -Math.PI / 2
 export const headingFromVelocity = (x:number,z:number,fallback:number):number=>Math.hypot(x,z)<.001?fallback:Math.atan2(x,z)
