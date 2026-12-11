@@ -278,32 +278,37 @@ export class Game {
   let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15)
   if(tz>13.1)tx=0
   const requested=new THREE.Vector3(tx,0,tz),start=c.root.position.clone()
+  let effectiveTarget=requested.clone()
   let route=this.findShopperPath(start,requested),endpoint=route[route.length-1]
   const trapped=!!endpoint&&route.length===1&&start.distanceTo(requested)>.7
   if(!endpoint||trapped||endpoint.distanceTo(requested)>.58){
    const candidates:THREE.Vector3[]=[]
-   for(const radius of [.38,.76,1.14,1.52,1.9,2.28])for(let i=0;i<16;i++){
+   // Nearby alternatives handle grid-cell rounding without allowing a shopper
+   // to finish a task from the wrong side of a fixture or queue.
+   for(const radius of [.24,.38,.48])for(let i=0;i<16;i++){
     const angle=i*Math.PI/8
     candidates.push(new THREE.Vector3(clamp(tx+Math.cos(angle)*radius,-13.8,13.8),0,clamp(tz+Math.sin(angle)*radius,-13.8,13.1)))
    }
    let bestScore=Infinity,bestRoute:THREE.Vector3[]|undefined,bestPoint:THREE.Vector3|undefined
    for(const candidate of candidates){
-    if(this.shopperSpotBlocked(candidate.x,candidate.z))continue
+    if(candidate.distanceTo(requested)>.5||this.shopperSpotBlocked(candidate.x,candidate.z))continue
     const candidateRoute=this.findShopperPath(start,candidate),last=candidateRoute[candidateRoute.length-1]
     if(!last||(candidateRoute.length===1&&start.distanceTo(candidate)>.65)||last.distanceTo(candidate)>.58)continue
     const length=candidateRoute.reduce((sum,point,index)=>sum+point.distanceTo(index?candidateRoute[index-1]:start),0)
     const score=length+candidate.distanceTo(requested)*1.8
     if(score<bestScore){bestScore=score;bestRoute=candidateRoute;bestPoint=last}
    }
-   if(bestRoute&&bestPoint){route=bestRoute;endpoint=bestPoint}
+   if(bestRoute&&bestPoint){route=bestRoute;endpoint=bestPoint;effectiveTarget=bestPoint.clone()}
   }
   c.path=route
-  // A route is usable only when it reaches the real task. Never steer directly
-  // through an obstacle after accepting a partial grid route.
-  c.target.copy(requested)
-  if(!this.shopperRouteReaches(route,start,requested))c.path=[]
+  // The movement goal must match the endpoint of the route actually accepted.
+  // Previously a nearby fallback route was selected, then discarded because
+  // validation still compared it with the original blocked target. That left
+  // shoppers repeatedly entering recovery with no usable path.
+  c.target.copy(effectiveTarget)
+  if(!this.shopperRouteReaches(route,start,effectiveTarget))c.path=[]
   c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=0
-}
+ }
  private sendShopperToExit(c:Shopper):void{const first=new THREE.Vector3(0,0,10.2),second=new THREE.Vector3(0,0,12.2),outside=new THREE.Vector3(0,0,14.8);const routeA=this.findShopperPath(c.root.position,first),routeB=this.findShopperPath(first,second),routeC=this.findShopperPath(second,outside);c.target.set(0,0,15);c.path=[...routeA,...routeB,...routeC,c.target.clone()];c.pathIndex=0;c.blockedTimer=0}
  private repathAroundFixture(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone()
