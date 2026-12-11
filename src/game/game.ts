@@ -374,7 +374,7 @@ export class Game {
   const remaining=waypoint.distanceTo(c.root.position)
   if(remaining<c.lastGoalDistance-.025){c.lastGoalDistance=remaining;c.progressTimer=0}else c.progressTimer+=dt
   if(c.blockedTimer>.7||c.progressTimer>1.25){
-   const repaired=this.recoverShopperPath(c)||this.repathAroundFixture(c)||this.repathAroundCrowd(c)
+   const repaired=this.repathAroundCrowd(c)||this.repathAroundFixture(c)||this.recoverShopperPath(c)
    if(!repaired){c.recoveryFailures++;const approach=c.phase==='shop'?this.getFixtureApproachPoint(c.shoppingPlan[c.shoppingIndex]?.fixture,c.root.position):undefined;if(approach)this.setShopperTarget(c,approach.x,approach.z);else if(c.phase==='leave')this.sendShopperToExit(c);if(c.recoveryFailures>=3){if(c.phase==='shop'||c.phase==='queue'){if(c.phase==='shop')this.releaseShoppingPlan(c);this.returnShopperBasket(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}else{c.root.position.set(0,0,13.35);c.velocity.set(0,0,0);c.target.set(0,0,15.2);c.path=[new THREE.Vector3(0,0,14.4),new THREE.Vector3(0,0,15.2)];c.pathIndex=0}c.recoveryFailures=0}}else c.recoveryFailures=0
    c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity
   }
