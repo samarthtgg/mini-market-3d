@@ -225,9 +225,10 @@ export class Game {
   }
   return true
  }
+ private shopperObstaclePenetration(x:number,z:number):number{return this.obstacles.reduce((sum,o)=>{const dx=o.w/2+.24-Math.abs(x-o.x),dz=o.d/2+.24-Math.abs(z-o.z);return sum+(dx>0&&dz>0?Math.min(dx,dz):0)},0)}
  private findShopperPath(start:THREE.Vector3,target:THREE.Vector3):THREE.Vector3[]{
-  const cell=.4,min=-15.2,count=76,total=count*count,index=(x:number,z:number)=>z*count+x,coords=(i:number)=>({x:i%count,z:Math.floor(i/count)}),toCell=(v:number)=>clamp(Math.round((v-min)/cell),1,count-2)
-  const walkable=(x:number,z:number)=>{if(x<1||z<1||x>=count-1||z>=count-1)return false;const wx=min+x*cell,wz=min+z*cell;return Math.abs(wx)<=14.1&&wz>=-14.2&&!(wz>13.25&&(Math.abs(wx)>1.02||wz>15.2))&&!this.shopperSpotBlocked(wx,wz)}
+  const cell=.4,min=-15.2,count=76,total=count*count,index=(x:number,z:number)=>z*count+x,coords=(i:number)=>({x:i%count,z:Math.floor(i/count)}),toCell=(v:number)=>clamp(Math.round((v-min)/cell),1,count-2),startPenetration=this.shopperObstaclePenetration(start.x,start.z)
+  const walkable=(x:number,z:number)=>{if(x<1||z<1||x>=count-1||z>=count-1)return false;const wx=min+x*cell,wz=min+z*cell;if(!(Math.abs(wx)<=14.1&&wz>=-14.2&&!(wz>13.25&&(Math.abs(wx)>1.02||wz>15.2))))return false;if(!this.shopperSpotBlocked(wx,wz))return true;if(startPenetration<=0)return false;const point=new THREE.Vector3(wx,0,wz);return this.shopperObstaclePenetration(wx,wz)<startPenetration-.001&&this.segmentClear(start,point)}
   const sx=toCell(start.x),sz=toCell(start.z),tx=toCell(target.x),tz=toCell(target.z),from=index(sx,sz),requested=index(tx,tz),previous=new Int32Array(total);previous.fill(-2);previous[from]=-1
   const queue=new Int32Array(total);let head=0,tail=0;queue[tail++]=from
   const steps=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] as const
