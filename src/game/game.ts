@@ -21,7 +21,7 @@ type DisplayedProduct = { id: string; mesh: THREE.Group }
 type PlacedFixture = { id: FixtureId; name: string; mesh: THREE.Group; x: number; z: number; yaw: number; displayCount: number; displayedProducts: DisplayedProduct[] }
 type FixturePreview = { id:FixtureId; mesh:THREE.Group; x:number; z:number; yaw:number; rotation:number; valid:boolean; displayCount:number; displayedProducts:DisplayedProduct[]; origin?:{kind:'placed'|'dropped';x:number;z:number;yaw:number} }
 type ShoppingStop = { id: string; fixture: PlacedFixture }
-type Shopper = { root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'; paymentMethod?: 'cash'|'card'|'upi'; paymentTotal?: number; amountPaid?: number; checkoutSettled?: boolean; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
+type Shopper = { root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'; paymentMethod?: 'cash'|'card'|'upi'; paymentTotal?: number; amountPaid?: number; checkoutSettled?: boolean; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; repathCooldown: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
 export const products: StockItem[] = productCatalog
 const fixtureCatalog: FixtureDefinition[] = [
  {id:'shelf',name:'Grocery shelf',cost:550,width:1.7,depth:1.25},
@@ -253,7 +253,35 @@ export class Game {
   if(anchor.distanceTo(target)<.58&&this.segmentClear(anchor,target))waypoints.push(target.clone())
   return waypoints.length?waypoints:[start.clone()]
  }
- private setShopperTarget(c:Shopper,x:number,z:number):void{let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15);if(tz>13.1)tx=0;if(this.shopperSpotBlocked(tx,tz)){const originX=tx,originZ=tz;let best=Infinity;for(let dz=-2;dz<=2;dz+=.4)for(let dx=-2;dx<=2;dx+=.4){const nx=clamp(originX+dx,-14.2,14.2),nz=clamp(originZ+dz,-14.2,15),distance=(nx-originX)**2+(nz-originZ)**2;if(distance<best&&!this.shopperSpotBlocked(nx,nz)){best=distance;tx=nx;tz=nz}}}const requested=new THREE.Vector3(tx,0,tz);c.path=this.findShopperPath(c.root.position,requested);const endpoint=c.path[c.path.length-1];if(endpoint&&endpoint.distanceTo(requested)>.58)c.target.copy(endpoint);else c.target.copy(requested);c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity}
+ private setShopperTarget(c:Shopper,x:number,z:number):void{
+  let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15)
+  if(tz>13.1)tx=0
+  const requested=new THREE.Vector3(tx,0,tz),start=c.root.position.clone()
+  let route=this.findShopperPath(start,requested),endpoint=route[route.length-1]
+  const trapped=!!endpoint&&route.length===1&&start.distanceTo(requested)>.7
+  if(!endpoint||trapped||endpoint.distanceTo(requested)>.58){
+   const candidates:THREE.Vector3[]=[]
+   for(const radius of [.38,.76,1.14,1.52,1.9,2.28])for(let i=0;i<16;i++){
+    const angle=i*Math.PI/8
+    candidates.push(new THREE.Vector3(clamp(tx+Math.cos(angle)*radius,-13.8,13.8),0,clamp(tz+Math.sin(angle)*radius,-13.8,13.1)))
+   }
+   let bestScore=Infinity,bestRoute:THREE.Vector3[]|undefined,bestPoint:THREE.Vector3|undefined
+   for(const candidate of candidates){
+    if(this.shopperSpotBlocked(candidate.x,candidate.z))continue
+    const candidateRoute=this.findShopperPath(start,candidate),last=candidateRoute[candidateRoute.length-1]
+    if(!last||(candidateRoute.length===1&&start.distanceTo(candidate)>.65)||last.distanceTo(candidate)>.58)continue
+    const length=candidateRoute.reduce((sum,point,index)=>sum+point.distanceTo(index?candidateRoute[index-1]:start),0)
+    const score=length+candidate.distanceTo(requested)*1.8
+    if(score<bestScore){bestScore=score;bestRoute=candidateRoute;bestPoint=last}
+   }
+   if(bestRoute&&bestPoint){route=bestRoute;endpoint=bestPoint}
+  }
+  c.path=route
+  if(endpoint&&endpoint.distanceTo(requested)>.58)c.target.copy(endpoint)
+  else if(endpoint)c.target.copy(requested)
+  else c.target.copy(start)
+  c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=0
+}
  private sendShopperToExit(c:Shopper):void{const first=new THREE.Vector3(0,0,10.2),second=new THREE.Vector3(0,0,12.2),outside=new THREE.Vector3(0,0,14.8);const routeA=this.findShopperPath(c.root.position,first),routeB=this.findShopperPath(first,second),routeC=this.findShopperPath(second,outside);c.target.set(0,0,15.2);c.path=[...routeA,...routeB,...routeC,c.target.clone()];c.pathIndex=0;c.blockedTimer=0}
  private repathAroundFixture(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone()
@@ -358,7 +386,7 @@ export class Game {
   let child:THREE.Group|undefined;if(profile.hasChild){child=new THREE.Group();child.position.set(-.48,0,-.18);const kidShirt=mat(['#e9a54b','#6aa8cc','#d76b75','#87a858'][Math.floor(Math.random()*4)]),kidSkin=mat(['#8f5c40','#ad7654','#c48d6b'][Math.floor(Math.random()*3)]),body=new THREE.Mesh(new THREE.CapsuleGeometry(.15,.24,3,8),kidShirt);body.position.y=.51;child.add(body);const kidHead=new THREE.Mesh(new THREE.SphereGeometry(.145,10,8),kidSkin);kidHead.position.y=.82;child.add(kidHead);const cap=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),mat('#433a38'));cap.scale.y=.4;cap.position.set(0,.94,-.01);child.add(cap);root.add(child)}
   return{root,basket,arms,legs,head,child}
  }
- private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.6,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],scannedProducts:[],items:[],shoppingPlan,shoppingIndex:0,scanned:0,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
+ private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.6,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],scannedProducts:[],items:[],shoppingPlan,shoppingIndex:0,scanned:0,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
  private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,dt:number):THREE.Vector3{
   if(toward.lengthSq()<.001)return new THREE.Vector3()
   const desired=toward.clone().normalize(),horizon=1.35,probeTime=Math.max(.35,Math.min(.62,dt*5)),angles=[0,.28*c.avoidanceSide,-.28*c.avoidanceSide,.62*c.avoidanceSide,-.62*c.avoidanceSide,1.0*c.avoidanceSide,-1.0*c.avoidanceSide,1.38*c.avoidanceSide,-1.38*c.avoidanceSide],fractions=[1,.78,.55],previousDirection=c.velocity.lengthSq()>.09?c.velocity.clone().normalize():desired
@@ -389,7 +417,7 @@ export class Game {
   if(!(direct.length===1&&direct[0].distanceTo(start)<.12&&start.distanceTo(goal)>.8)){c.path=direct;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   return false
  }
- private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.phase==='queue'){c.queueTimer+=dt;const otherLane=c.lane===-3.4?3.4:-3.4,currentCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===c.lane).length,otherCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===otherLane).length;if(c.queueTimer>12&&otherCount+1<currentCount){c.lane=otherLane;c.queueTimer=0;this.refreshQueuePositions()}}if(c.phase==='queue'&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&c.root.position.distanceTo(c.target)<.5){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.scanned>=c.items.length&&c.items.length>0){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}let waypoint=c.path[c.pathIndex]??c.target;const v=new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z);while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}let moving=v.length()>.14;if(moving){
+ private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;const otherLane=c.lane===-3.4?3.4:-3.4,currentCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===c.lane).length,otherCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===otherLane).length;if(c.queueTimer>12&&otherCount+1<currentCount){c.lane=otherLane;c.queueTimer=0;this.refreshQueuePositions()}}if(c.phase==='queue'&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&c.root.position.distanceTo(c.target)<.5){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.scanned>=c.items.length&&c.items.length>0){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}let waypoint=c.path[c.pathIndex]??c.target;const v=new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z);while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}let moving=v.length()>.14;if(moving){
   const speed=c.phase==='leave'?Math.max(1.9,c.profile.walkSpeed*1.3):c.profile.walkSpeed*(.95+.05*Math.sin(c.animationTime*.3)),desiredVelocity=this.chooseShopperVelocity(c,v,speed,dt)
   if(desiredVelocity.lengthSq()>.001){
    const displacement=desiredVelocity.clone().multiplyScalar(dt)
@@ -408,8 +436,9 @@ export class Game {
   }else{c.velocity.set(0,0,0);moving=false;c.blockedTimer+=dt}
   const remaining=waypoint.distanceTo(c.root.position)
   if(remaining<c.lastGoalDistance-.025){c.lastGoalDistance=remaining;c.progressTimer=0}else c.progressTimer+=dt
-  if(c.blockedTimer>.7||c.progressTimer>1.25){
+  if((c.blockedTimer>.7||c.progressTimer>1.25)&&c.repathCooldown<=0){
    const repaired=this.repathAroundCrowd(c)||this.repathAroundFixture(c)||this.recoverShopperPath(c)
+   c.repathCooldown=repaired?1.15:.55
    if(!repaired){c.recoveryFailures++;const approach=c.phase==='shop'?this.getFixtureApproachPoint(c.shoppingPlan[c.shoppingIndex]?.fixture,c.root.position):undefined;if(approach)this.setShopperTarget(c,approach.x,approach.z);else if(c.phase==='leave')this.sendShopperToExit(c);if(c.recoveryFailures>=3){if(c.phase==='shop'||c.phase==='queue'){if(c.phase==='shop')this.releaseShoppingPlan(c);this.returnShopperBasket(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}else{c.root.position.set(0,0,13.35);c.velocity.set(0,0,0);c.target.set(0,0,15.2);c.path=[new THREE.Vector3(0,0,14.4),new THREE.Vector3(0,0,15.2)];c.pathIndex=0}c.recoveryFailures=0}}else c.recoveryFailures=0
    c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity
   }
