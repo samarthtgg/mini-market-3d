@@ -321,35 +321,7 @@ export class Game {
   }
   return false
  }
- private repathAroundCrowd(c:Shopper):boolean{
-  const toward=new THREE.Vector3(c.target.x-c.root.position.x,0,c.target.z-c.root.position.z)
-  if(toward.lengthSq()<.01)return false
-  toward.normalize()
-  const side=new THREE.Vector3(-toward.z,0,toward.x)
-  const blockers=this.shoppers.filter(other=>other!==c&&other.phase!=='leave').map(other=>({other,d:other.root.position.distanceTo(c.root.position),ahead:(other.root.position.x-c.root.position.x)*toward.x+(other.root.position.z-c.root.position.z)*toward.z})).filter(item=>item.d<1.8&&item.ahead>-.45)
-  if(!blockers.length)return false
-  const choices:[number,THREE.Vector3,THREE.Vector3[]][]=[]
-  for(const sign of [c.avoidanceSide,-c.avoidanceSide]){
-   const detour=c.root.position.clone().addScaledVector(side,sign*1.35)
-   if(Math.abs(detour.x)>13.5||detour.z< -14||detour.z>13.1||this.shopperSpotBlocked(detour.x,detour.z)||!this.segmentClear(c.root.position,detour))continue
-   const nearby=this.shoppers.filter(other=>other!==c).reduce((cost,other)=>{const distance=other.root.position.distanceTo(detour);return cost+(distance<1.05?(1.05-distance)*3:0)},0)
-   if(nearby>1.5)continue
-   const route=this.findShopperPath(detour,c.target)
-   if(!this.shopperRouteReaches(route,detour,c.target))continue
-   const routeLength=route.reduce((sum,p,index)=>sum+p.distanceTo(index?route[index-1]:detour),0)
-   const sidePenalty=sign===c.avoidanceSide?0:.9
-   choices.push([routeLength+nearby+sidePenalty,detour,route])
-  }
-  choices.sort((a,b)=>a[0]-b[0])
-  const choice=choices[0]
-  if(!choice)return false
-  c.avoidanceSide=Math.sign(choice[1].clone().sub(c.root.position).dot(side))||c.avoidanceSide
-  c.path=[choice[1],...choice[2]]
-  c.pathIndex=0
-  c.repathCooldown=.9
-  c.lastGoalDistance=Infinity
-  return true
-}
+
  private repathShoppers():void{for(const shopper of this.shoppers)this.setShopperTarget(shopper,shopper.target.x,shopper.target.z)}
  private refreshQueuePositions():void{
   for(const lane of [-3.4,3.4]){
