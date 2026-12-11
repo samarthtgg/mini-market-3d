@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { createShopperProfile, scoreProductForShopper, shopperItemCount, type ShopperProfile } from './customer-ai'
 import { isQueueFront } from './queue'
+import { chooseShopperSteeringVelocity } from './shopper-steering'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { productCatalog } from './catalog'
 import type { Audio } from '../engine/audio'
@@ -403,27 +404,18 @@ export class Game {
   if(c.phase!=='queue')return false
   return this.shoppers.some(other=>other!==c&&other.phase==='queue'&&other.lane===c.lane&&other.queueSlot<c.queueSlot&&other.root.position.distanceTo(c.root.position)<1.8)
  }
- private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,_dt:number):THREE.Vector3{
-  // Static fixtures are handled by the grid path. Dynamic shoppers use a
-  // deterministic right-of-way rule instead of competing left/right steering.
-  if(toward.lengthSq()<.001)return new THREE.Vector3()
-  const desired=toward.clone().normalize()
-  const probeTime=.65
-  const candidate=c.root.position.clone().addScaledVector(desired,speed*probeTime)
-  if(!this.segmentClear(c.root.position,candidate))return new THREE.Vector3()
-  for(const other of this.shoppers){
-   if(other===c)continue
-   const relative=other.root.position.clone().sub(c.root.position)
-   const relativeVelocity=other.velocity.clone().sub(desired.clone().multiplyScalar(speed))
-   const denominator=relativeVelocity.lengthSq()
-   const closestTime=denominator>.0001?clamp(-relative.dot(relativeVelocity)/denominator,0,probeTime):0
-   const closest=relative.addScaledVector(relativeVelocity,closestTime).length()
-   // The shopper with the lower permanent order has right of way.
-   // The higher-order shopper waits instead of repeatedly switching sides.
-   const otherHasPriority=c.phase==='queue'&&other.phase==='queue'&&c.lane===other.lane?other.queueSlot<c.queueSlot:other.aiOrder<c.aiOrder
-   if(closest<.82&&closestTime<probeTime*.9&&otherHasPriority)return new THREE.Vector3()
+ private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,dt:number):THREE.Vector3{
+  const velocity=chooseShopperSteeringVelocity({
+   id:c.aiOrder,x:c.root.position.x,z:c.root.position.z,
+   desiredX:toward.x,desiredZ:toward.z,speed,dt,side:c.avoidanceSide,
+   agents:this.shoppers.map(other=>({id:other.aiOrder,x:other.root.position.x,z:other.root.position.z,vx:other.velocity.x,vz:other.velocity.z})),
+   canMove:(x,z)=>this.segmentClear(c.root.position,new THREE.Vector3(x,0,z))
+  })
+  if(Math.hypot(velocity.x,velocity.z)>.01){
+   const lateral=velocity.x*toward.z-velocity.z*toward.x
+   if(Math.abs(lateral)>.08)c.avoidanceSide=Math.sign(lateral)
   }
-  return desired.multiplyScalar(speed)
+  return new THREE.Vector3(velocity.x,0,velocity.z)
  }
  private recoverShopperPath(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone(),candidates:THREE.Vector3[]=[]
