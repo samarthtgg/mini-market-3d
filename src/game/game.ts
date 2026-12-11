@@ -209,10 +209,34 @@ export class Game {
   }
   return true
  }
- private findShopperPath(start:THREE.Vector3,target:THREE.Vector3):THREE.Vector3[]{const cell=.4,min=-15.2,count=76,total=count*count,index=(x:number,z:number)=>z*count+x,coords=(i:number)=>({x:i%count,z:Math.floor(i/count)}),walkable=(i:number)=>{const {x,z}=coords(i),wx=min+x*cell,wz=min+z*cell;return Math.abs(wx)<=14.1&&wz>=-14.2&&!(wz>13.25&&(Math.abs(wx)>1.02||wz>15.2))&&!this.shopperSpotBlocked(wx,wz)},toCell=(v:number)=>clamp(Math.round((v-min)/cell),1,count-2);const from=index(toCell(start.x),toCell(start.z)),requested=index(toCell(target.x),toCell(target.z));let goal=requested;if(!walkable(goal)){let best=Infinity;for(let radius=1;radius<8;radius++)for(let dz=-radius;dz<=radius;dz++)for(let dx=-radius;dx<=radius;dx++){if(Math.abs(dx)!==radius&&Math.abs(dz)!==radius)continue;const x=clamp(coords(requested).x+dx,1,count-2),z=clamp(coords(requested).z+dz,1,count-2),candidate=index(x,z);if(walkable(candidate)){const distance=dx*dx+dz*dz;if(distance<best){best=distance;goal=candidate}}}if(!walkable(goal))return[start.clone()]}
-  const previous=new Int32Array(total);previous.fill(-2);previous[from]=-1;const queue=new Int32Array(total);let head=0,tail=0;queue[tail++]=from;const steps=[[1,0],[-1,0],[0,1],[0,-1]] as const;while(head<tail&&previous[goal]===-2){const current=queue[head++],point=coords(current);for(const [dx,dz] of steps){const x=point.x+dx,z=point.z+dz;if(x<1||z<1||x>=count-1||z>=count-1)continue;const next=index(x,z);if(previous[next]!==-2||!walkable(next))continue;previous[next]=current;queue[tail++]=next}}
-  if(previous[goal]===-2)return[start.clone()];const route:THREE.Vector3[]=[];for(let current=goal;current!==from&&current>=0;current=previous[current]){const point=coords(current);route.push(new THREE.Vector3(min+point.x*cell,0,min+point.z*cell))}route.reverse();const waypoints:THREE.Vector3[]=[];let anchor=start.clone(),at=0;while(at<route.length){let farthest=at;for(let next=at+1;next<route.length;next++){if(!this.segmentClear(anchor,route[next]))break;farthest=next}waypoints.push(route[farthest]);anchor=route[farthest];at=farthest+1}if(this.segmentClear(anchor,target))waypoints.push(target.clone());return waypoints.length?waypoints:[target.clone()]}
- private setShopperTarget(c:Shopper,x:number,z:number):void{let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15);if(tz>13.1)tx=0;if(this.shopperSpotBlocked(tx,tz)){const originX=tx,originZ=tz;let best=Infinity;for(let dz=-2;dz<=2;dz+=.4)for(let dx=-2;dx<=2;dx+=.4){const nx=clamp(originX+dx,-14.2,14.2),nz=clamp(originZ+dz,-14.2,15),distance=(nx-originX)**2+(nz-originZ)**2;if(distance<best&&!this.shopperSpotBlocked(nx,nz)){best=distance;tx=nx;tz=nz}}}c.target.set(tx,0,tz);c.path=this.findShopperPath(c.root.position,c.target);c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity}
+ private findShopperPath(start:THREE.Vector3,target:THREE.Vector3):THREE.Vector3[]{
+  const cell=.4,min=-15.2,count=76,total=count*count,index=(x:number,z:number)=>z*count+x,coords=(i:number)=>({x:i%count,z:Math.floor(i/count)}),toCell=(v:number)=>clamp(Math.round((v-min)/cell),1,count-2)
+  const walkable=(x:number,z:number)=>{if(x<1||z<1||x>=count-1||z>=count-1)return false;const wx=min+x*cell,wz=min+z*cell;return Math.abs(wx)<=14.1&&wz>=-14.2&&!(wz>13.25&&(Math.abs(wx)>1.02||wz>15.2))&&!this.shopperSpotBlocked(wx,wz)}
+  const sx=toCell(start.x),sz=toCell(start.z),tx=toCell(target.x),tz=toCell(target.z),from=index(sx,sz),requested=index(tx,tz),previous=new Int32Array(total);previous.fill(-2);previous[from]=-1
+  const queue=new Int32Array(total);let head=0,tail=0;queue[tail++]=from
+  const steps=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]] as const
+  let goal=-1,bestDistance=Infinity
+  while(head<tail){
+   const current=queue[head++],point=coords(current),dxGoal=point.x-tx,dzGoal=point.z-tz,distance=dxGoal*dxGoal+dzGoal*dzGoal
+   if(distance<bestDistance){bestDistance=distance;goal=current}
+   if(current===requested)break
+   for(const [dx,dz] of steps){
+    const x=point.x+dx,z=point.z+dz,next=index(x,z)
+    if(previous[next]!==-2||!walkable(x,z))continue
+    if(dx!==0&&dz!==0&&(!walkable(point.x+dx,point.z)||!walkable(point.x,point.z+dz)))continue
+    previous[next]=current;queue[tail++]=next
+   }
+  }
+  if(goal<0)return[start.clone()]
+  const route:THREE.Vector3[]=[]
+  for(let current=goal;current!==from&&current>=0;current=previous[current]){const point=coords(current);route.push(new THREE.Vector3(min+point.x*cell,0,min+point.z*cell))}
+  route.reverse()
+  const waypoints:THREE.Vector3[]=[];let anchor=start.clone(),at=0
+  while(at<route.length){let farthest=at;for(let next=at+1;next<route.length;next++){if(!this.segmentClear(anchor,route[next]))break;farthest=next}waypoints.push(route[farthest]);anchor=route[farthest];at=farthest+1}
+  if(anchor.distanceTo(target)<.58&&this.segmentClear(anchor,target))waypoints.push(target.clone())
+  return waypoints.length?waypoints:[start.clone()]
+ }
+ private setShopperTarget(c:Shopper,x:number,z:number):void{let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15);if(tz>13.1)tx=0;if(this.shopperSpotBlocked(tx,tz)){const originX=tx,originZ=tz;let best=Infinity;for(let dz=-2;dz<=2;dz+=.4)for(let dx=-2;dx<=2;dx+=.4){const nx=clamp(originX+dx,-14.2,14.2),nz=clamp(originZ+dz,-14.2,15),distance=(nx-originX)**2+(nz-originZ)**2;if(distance<best&&!this.shopperSpotBlocked(nx,nz)){best=distance;tx=nx;tz=nz}}}const requested=new THREE.Vector3(tx,0,tz);c.path=this.findShopperPath(c.root.position,requested);const endpoint=c.path[c.path.length-1];if(endpoint&&endpoint.distanceTo(requested)>.58)c.target.copy(endpoint);else c.target.copy(requested);c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity}
  private sendShopperToExit(c:Shopper):void{const first=new THREE.Vector3(0,0,10.2),second=new THREE.Vector3(0,0,12.2),outside=new THREE.Vector3(0,0,14.8);const routeA=this.findShopperPath(c.root.position,first),routeB=this.findShopperPath(first,second),routeC=this.findShopperPath(second,outside);c.target.set(0,0,15.2);c.path=[...routeA,...routeB,...routeC,c.target.clone()];c.pathIndex=0;c.blockedTimer=0}
  private repathAroundFixture(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone()
