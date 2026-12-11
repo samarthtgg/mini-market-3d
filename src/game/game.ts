@@ -182,13 +182,13 @@ export class Game {
    const isCap=form==='cap',crownColor=new THREE.MeshStandardMaterial({color:p.color,roughness:.68}),inner=mat('#292b2d',.92),stitch=mat('#f2e5ca',.72)
    if(isCap){
     const crown=add(new THREE.SphereGeometry(.145,20,14,0,Math.PI*2,0,Math.PI/2),crownColor,0,.18,0);crown.scale.set(1,.92,1)
-    const band=add(new THREE.CylinderGeometry(.142,.15,.035,24),inner,0,.12,0)
+    add(new THREE.CylinderGeometry(.142,.15,.035,24),inner,0,.12,0)
     const brim=add(new THREE.CylinderGeometry(.19,.19,.025,32,1,false),crownColor,0,.105,.055);brim.scale.set(1,.7,1)
-    const button=add(new THREE.SphereGeometry(.018,8,8),stitch,0,.325,0)
+    add(new THREE.SphereGeometry(.018,8,8),stitch,0,.325,0)
     const seam=add(new THREE.TorusGeometry(.115,.006,5,24),stitch,0,.20,0);seam.rotation.x=Math.PI/2
    }else{
     const brim=add(new THREE.CylinderGeometry(.22,.22,.035,32),crownColor,0,.045,0);brim.scale.set(1,.78,1)
-    const crown=add(new THREE.CylinderGeometry(.135,.15,.19,24),crownColor,0,.15,0)
+    add(new THREE.CylinderGeometry(.135,.15,.19,24),crownColor,0,.15,0)
     const top=add(new THREE.SphereGeometry(.14,24,12,0,Math.PI*2,0,Math.PI/2),crownColor,0,.245,0);top.scale.y=.48
     const band=add(new THREE.TorusGeometry(.145,.012,6,24),stitch,0,.105,0);band.rotation.x=Math.PI/2
    }
