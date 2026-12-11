@@ -294,7 +294,7 @@ export class Game {
     const relativePosition=other.root.position.clone().sub(c.root.position),relativeVelocity=other.velocity.clone().sub(candidateVelocity),denominator=relativeVelocity.lengthSq(),closestTime=denominator>.0001?clamp(-relativePosition.dot(relativeVelocity)/denominator,0,horizon):0,closest=relativePosition.addScaledVector(relativeVelocity,closestTime).length(),minimumGap=.88
     if(closest<minimumGap){const overlap=minimumGap-closest;collisionCost+=overlap*overlap*17+(closestTime<horizon*.35?1.1:0)}
    }
-   const alignment=candidateVelocity.dot(desired),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide?.045:0,slowCost=(1-fraction)*.42,score=alignment*2.2-collisionCost-slowCost+sideBias
+   const alignment=candidateVelocity.dot(desired),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide ? 0.045 : 0,slowCost=(1-fraction)*.42,score=alignment*2.2-collisionCost-slowCost+sideBias
    if(score>bestScore){bestScore=score;best.copy(candidateVelocity)}
   }
   if(best.lengthSq()>.001&&best.clone().normalize().dot(desired)<.35)c.avoidanceSide*=-1
