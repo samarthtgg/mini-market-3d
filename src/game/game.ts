@@ -253,6 +253,11 @@ export class Game {
   if(anchor.distanceTo(target)<.58&&this.segmentClear(anchor,target))waypoints.push(target.clone())
   return waypoints.length?waypoints:[start.clone()]
  }
+ private shopperRouteReaches(route:THREE.Vector3[],start:THREE.Vector3,target:THREE.Vector3,tolerance=.58):boolean{
+  if(start.distanceTo(target)<=tolerance)return true
+  const endpoint=route[route.length-1]
+  return !!endpoint&&endpoint.distanceTo(target)<=tolerance
+ }
  private setShopperTarget(c:Shopper,x:number,z:number):void{
   let tx=clamp(x,-14.1,14.1),tz=clamp(z,-14.2,15)
   if(tz>13.1)tx=0
@@ -277,9 +282,9 @@ export class Game {
    if(bestRoute&&bestPoint){route=bestRoute;endpoint=bestPoint}
   }
   c.path=route
-  if(endpoint&&endpoint.distanceTo(requested)>.58)c.target.copy(endpoint)
-  else if(endpoint)c.target.copy(requested)
-  else c.target.copy(start)
+  // Keep the real task destination. A partial path endpoint is only a waypoint,
+  // never a replacement destination; shoppers must continue recovering toward the task.
+  c.target.copy(requested)
   c.pathIndex=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=0
 }
  private sendShopperToExit(c:Shopper):void{const first=new THREE.Vector3(0,0,10.2),second=new THREE.Vector3(0,0,12.2),outside=new THREE.Vector3(0,0,14.8);const routeA=this.findShopperPath(c.root.position,first),routeB=this.findShopperPath(first,second),routeC=this.findShopperPath(second,outside);c.target.set(0,0,15.2);c.path=[...routeA,...routeB,...routeC,c.target.clone()];c.pathIndex=0;c.blockedTimer=0}
@@ -289,7 +294,7 @@ export class Game {
   for(const {o} of near){
    const pad=.78
    const candidates=[new THREE.Vector3(o.x-o.w/2-pad,0,o.z-o.d/2-pad),new THREE.Vector3(o.x+o.w/2+pad,0,o.z-o.d/2-pad),new THREE.Vector3(o.x-o.w/2-pad,0,o.z+o.d/2+pad),new THREE.Vector3(o.x+o.w/2+pad,0,o.z+o.d/2+pad),new THREE.Vector3(o.x-o.w/2-pad,0,o.z),new THREE.Vector3(o.x+o.w/2+pad,0,o.z),new THREE.Vector3(o.x,0,o.z-o.d/2-pad),new THREE.Vector3(o.x,0,o.z+o.d/2+pad)]
-   const choices=candidates.filter(p=>Math.abs(p.x)<13.8&&p.z>-13.8&&p.z<13.1&&!this.shopperSpotBlocked(p.x,p.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(p)<.85)).map(p=>{const first=this.findShopperPath(start,p);const second=this.findShopperPath(p,goal);return{p,first,second}}).filter(item=>!(item.first.length===1&&item.first[0].distanceTo(start)<.12&&item.p.distanceTo(start)>.8)&&!(item.second.length===1&&item.second[0].distanceTo(item.p)<.12&&item.p.distanceTo(goal)>.8)).sort((a,b)=>a.first.length+a.second.length-(b.first.length+b.second.length))
+   const choices=candidates.filter(p=>Math.abs(p.x)<13.8&&p.z>-13.8&&p.z<13.1&&!this.shopperSpotBlocked(p.x,p.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(p)<.85)).map(p=>{const first=this.findShopperPath(start,p);const second=this.findShopperPath(p,goal);return{p,first,second}}).filter(item=>this.shopperRouteReaches(item.first,start,item.p)&&this.shopperRouteReaches(item.second,item.p,goal)).sort((a,b)=>a.first.length+a.second.length-(b.first.length+b.second.length))
    if(choices.length){const choice=choices[0];c.path=[...choice.first,...choice.second];c.pathIndex=0;return true}
   }
   return false
@@ -308,7 +313,7 @@ export class Game {
    const nearby=this.shoppers.filter(other=>other!==c).reduce((cost,other)=>{const distance=other.root.position.distanceTo(detour);return cost+(distance<1.05?(1.05-distance)*3:0)},0)
    if(nearby>1.5)continue
    const route=this.findShopperPath(detour,c.target)
-   if(route.length===1&&route[0].distanceTo(detour)<.05&&detour.distanceTo(c.target)>.8)continue
+   if(!this.shopperRouteReaches(route,detour,c.target))continue
    const routeLength=route.reduce((sum,p,index)=>sum+p.distanceTo(index?route[index-1]:detour),0)
    choices.push([routeLength+nearby,detour,route])
   }
@@ -411,13 +416,13 @@ export class Game {
  private recoverShopperPath(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone(),candidates:THREE.Vector3[]=[]
   for(const radius of [1,1.55,2.15,2.8])for(let i=0;i<16;i++){const angle=i*Math.PI/8;candidates.push(start.clone().add(new THREE.Vector3(Math.cos(angle)*radius,0,Math.sin(angle)*radius)))}
-  const choices=candidates.filter(point=>Math.abs(point.x)<13.8&&point.z> -13.8&&point.z<13.1&&!this.shopperSpotBlocked(point.x,point.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(point)<.82)).map(point=>{const first=this.findShopperPath(start,point),second=this.findShopperPath(point,goal),validFirst=!(first.length===1&&first[0].distanceTo(start)<.12&&point.distanceTo(start)>.65),validSecond=!(second.length===1&&second[0].distanceTo(point)<.12&&point.distanceTo(goal)>.8);return{point,first,second,validFirst,validSecond,score:start.distanceTo(point)+point.distanceTo(goal)}}).filter(item=>item.validFirst&&item.validSecond).sort((a,b)=>a.score-b.score)
+  const choices=candidates.filter(point=>Math.abs(point.x)<13.8&&point.z> -13.8&&point.z<13.1&&!this.shopperSpotBlocked(point.x,point.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(point)<.82)).map(point=>{const first=this.findShopperPath(start,point),second=this.findShopperPath(point,goal),validFirst=this.shopperRouteReaches(first,start,point),validSecond=this.shopperRouteReaches(second,point,goal);return{point,first,second,validFirst,validSecond,score:start.distanceTo(point)+point.distanceTo(goal)}}).filter(item=>item.validFirst&&item.validSecond).sort((a,b)=>a.score-b.score)
   if(choices.length){const choice=choices[0];c.path=[...choice.first,...choice.second];c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   const direct=this.findShopperPath(start,goal)
-  if(!(direct.length===1&&direct[0].distanceTo(start)<.12&&start.distanceTo(goal)>.8)){c.path=direct;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
+  if(this.shopperRouteReaches(direct,start,goal)){c.path=direct;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   return false
  }
- private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;const otherLane=c.lane===-3.4?3.4:-3.4,currentCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===c.lane).length,otherCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===otherLane).length;if(c.queueTimer>12&&otherCount+1<currentCount){c.lane=otherLane;c.queueTimer=0;this.refreshQueuePositions()}}if(c.phase==='queue'&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&c.root.position.distanceTo(c.target)<.5){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.scanned>=c.items.length&&c.items.length>0){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}let waypoint=c.path[c.pathIndex]??c.target;const v=new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z);while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}let moving=v.length()>.14;if(moving){
+ private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;const otherLane=c.lane===-3.4?3.4:-3.4,currentCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===c.lane).length,otherCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===otherLane).length;if(c.queueTimer>12&&otherCount+1<currentCount){c.lane=otherLane;c.queueTimer=0;this.refreshQueuePositions()}}if(c.phase==='queue'&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&c.root.position.distanceTo(c.target)<.5){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.scanned>=c.items.length&&c.items.length>0){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}let waypoint=c.path[c.pathIndex]??c.target;const v=new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z);while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}if(c.pathIndex>=c.path.length-1&&v.length()<.24&&c.root.position.distanceTo(c.target)>.58){v.set(c.target.x-c.root.position.x,0,c.target.z-c.root.position.z)}let moving=v.length()>.14;if(moving){
   const speed=c.phase==='leave'?Math.max(1.9,c.profile.walkSpeed*1.3):c.profile.walkSpeed*(.95+.05*Math.sin(c.animationTime*.3)),desiredVelocity=this.chooseShopperVelocity(c,v,speed,dt)
   if(desiredVelocity.lengthSq()>.001){
    const displacement=desiredVelocity.clone().multiplyScalar(dt)
