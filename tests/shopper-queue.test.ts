@@ -14,7 +14,7 @@ describe('shopper queue geometry', () => {
     const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
     const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
     game.start()
-    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; refreshQueuePositions: () => void; stockReservations: Map<string, number> }
+    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; refreshQueuePositions: () => void; updateShoppers: (dt: number) => void; stockReservations: Map<string, number> }
     for (let i = 0; i < 7; i++) {
       state.spawnShopper()
       state.stockReservations.clear()
@@ -34,5 +34,12 @@ describe('shopper queue geometry', () => {
     expect(new Set(keys).size).toBe(state.shoppers.length)
     expect(state.shoppers.every(shopper => Math.abs(shopper.target.x) === 3.4 && shopper.target.z >= 8.65 && shopper.target.z <= 12.4)).toBe(true)
     expect(state.shoppers.every(shopper => shopper.path.length > 0 && shopper.path[shopper.path.length - 1].distanceTo(shopper.target) < 0.6)).toBe(true)
+
+    const stranded = state.shoppers[0]
+    stranded.path = []
+    stranded.pathIndex = 0
+    stranded.repathCooldown = 0
+    state.updateShoppers(0.1)
+    expect(stranded.path.length).toBeGreaterThan(0)
   })
 })
