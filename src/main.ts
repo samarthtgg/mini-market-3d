@@ -126,7 +126,7 @@ async function boot(): Promise<void> {
     cashierRent.querySelector('b')!.textContent = cashierActive ? 'ACTIVE' : '₹600'
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
-    root.querySelector<HTMLElement>('#order')!.textContent = state.order ? `CUSTOMER BASKET · ${state.order}` : ''
+    root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.paid - state.checkout.total}` : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
       const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
       const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
