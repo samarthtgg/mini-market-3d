@@ -290,7 +290,7 @@ export class Game {
    if(!this.segmentClear(c.root.position,candidate))continue
    let crowdPenalty=0
    for(const other of this.shoppers){if(other===c)continue;const separation=candidate.distanceTo(other.root.position);if(separation<.92)crowdPenalty+=((.92-separation)/.92)*2.8}
-   const alignment=direction.dot(desired),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide?.035:0,score=alignment*3.2-crowdPenalty+sideBias
+   const alignment=direction.dot(desired),sideBias=Math.abs(angle)>.2&&Math.sign(angle)===c.avoidanceSide ? 0.035 : 0,score=alignment*3.2-crowdPenalty+sideBias
    if(score>bestScore){bestScore=score;best=direction}
   }
   if(best&&Math.abs(best.dot(desired))<.35)c.avoidanceSide*=-1
