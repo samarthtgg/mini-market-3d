@@ -365,10 +365,18 @@ export class Game {
  private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.phase==='queue'){c.queueTimer+=dt;const otherLane=c.lane===-3.4?3.4:-3.4,currentCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===c.lane).length,otherCount=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===otherLane).length;if(c.queueTimer>12&&otherCount+1<currentCount){c.lane=otherLane;c.queueTimer=0;this.refreshQueuePositions()}}if(c.phase==='queue'&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&c.root.position.distanceTo(c.target)<.5){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.scanned>=c.items.length&&c.items.length>0){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}let waypoint=c.path[c.pathIndex]??c.target;const v=new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z);while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}let moving=v.length()>.14;if(moving){
   const speed=c.phase==='leave'?Math.max(1.9,c.profile.walkSpeed*1.3):c.profile.walkSpeed*(.95+.05*Math.sin(c.animationTime*.3)),desiredVelocity=this.chooseShopperVelocity(c,v,speed,dt)
   if(desiredVelocity.lengthSq()>.001){
-   const nextPosition=c.root.position.clone().addScaledVector(desiredVelocity,dt)
+   const displacement=desiredVelocity.clone().multiplyScalar(dt)
+   const alignment=desiredVelocity.clone().normalize().dot(v.clone().normalize())
+   const arrivalRadius=c.pathIndex<c.path.length-1?.24:.14
+   if(alignment>.72&&v.length()>arrivalRadius){
+    const maxStep=Math.max(0,v.length()-arrivalRadius)
+    if(displacement.length()>maxStep)displacement.setLength(maxStep)
+   }
+   const nextPosition=c.root.position.clone().add(displacement)
    if(this.segmentClear(c.root.position,nextPosition)){
-    c.velocity.copy(desiredVelocity);c.root.position.copy(nextPosition);const heading=Math.atan2(desiredVelocity.x,desiredVelocity.z),turn=Math.atan2(Math.sin(heading-c.root.rotation.y),Math.cos(heading-c.root.rotation.y));c.root.rotation.y+=turn*(1-Math.exp(-8*dt));c.animationTime+=dt*(4.4+desiredVelocity.length()*1.5);for(let i=0;i<2;i++){c.arms[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.36;c.legs[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.48}
-    if(desiredVelocity.clone().normalize().dot(v.clone().normalize())>.72)c.blockedTimer=Math.max(0,c.blockedTimer-dt*1.5);else c.blockedTimer+=dt*.35
+    const actualVelocity=dt>0?displacement.clone().divideScalar(dt):new THREE.Vector3()
+    c.velocity.copy(actualVelocity);c.root.position.copy(nextPosition);const heading=Math.atan2(actualVelocity.x,actualVelocity.z),turn=Math.atan2(Math.sin(heading-c.root.rotation.y),Math.cos(heading-c.root.rotation.y));c.root.rotation.y+=turn*(1-Math.exp(-8*dt));c.animationTime+=dt*(4.4+actualVelocity.length()*1.5);for(let i=0;i<2;i++){c.arms[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.36;c.legs[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.48}
+    if(alignment>.72)c.blockedTimer=Math.max(0,c.blockedTimer-dt*1.5);else c.blockedTimer+=dt*.35
    }else{c.velocity.set(0,0,0);moving=false;c.blockedTimer+=dt}
   }else{c.velocity.set(0,0,0);moving=false;c.blockedTimer+=dt}
   const remaining=waypoint.distanceTo(c.root.position)
