@@ -33,6 +33,8 @@ const mat=(color:string,roughness=.78)=>new THREE.MeshStandardMaterial({color,ro
 const box=(w:number,h:number,d:number,color:string)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color))
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
 const productLabelCache=new Map<string,THREE.MeshStandardMaterial>()
+const QUEUE_BASE_Z=8.65
+const QUEUE_SPACING=1.25
 export const inPlaceAvatarClips=(clips:THREE.AnimationClip[]):THREE.AnimationClip[]=>clips.map(clip=>{const copy=clip.clone();copy.tracks=copy.tracks.filter(track=>!/^Root\.(position|quaternion|scale)$/.test(track.name));return copy})
 export const AVATAR_MODEL_FORWARD_YAW = -Math.PI / 2
 export const headingFromVelocity = (x:number,z:number,fallback:number):number=>Math.hypot(x,z)<.001?fallback:Math.atan2(x,z)
@@ -341,7 +343,7 @@ export class Game {
  private refreshQueuePositions():void{
   for(const lane of [-3.4,3.4]){
    const waiting=this.shoppers.filter(c=>c.phase==='queue'&&c.lane===lane).sort((a,b)=>a.queueSlot-b.queueSlot)
-   waiting.forEach((c,index)=>{c.queueSlot=index;const x=lane,z=9.25+index*1.4;if(Math.hypot(c.target.x-x,c.target.z-z)>.35)this.setShopperTarget(c,x,z)})
+   waiting.forEach((c,index)=>{c.queueSlot=index;const x=lane,z=QUEUE_BASE_Z+index*QUEUE_SPACING;if(Math.hypot(c.target.x-x,c.target.z-z)>.35)this.setShopperTarget(c,x,z)})
   }
  }
  private getFixtureApproachPoint(fixture:PlacedFixture,from:THREE.Vector3):THREE.Vector3|undefined{const def=fixtureCatalog.find(item=>item.id===fixture.id)!;const rotated=Math.abs(Math.sin(fixture.yaw))>.5,width=rotated?def.depth:def.width,depth=rotated?def.width:def.depth,gap=.72;const frontLocal=new THREE.Vector3(0,0,1).applyAxisAngle(new THREE.Vector3(0,1,0),fixture.yaw);const sideLocal=new THREE.Vector3(1,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),fixture.yaw);const candidates=[new THREE.Vector3(fixture.x,0,fixture.z).addScaledVector(frontLocal,depth/2+gap),new THREE.Vector3(fixture.x,0,fixture.z).addScaledVector(frontLocal,-depth/2-gap),new THREE.Vector3(fixture.x,0,fixture.z).addScaledVector(sideLocal,width/2+gap),new THREE.Vector3(fixture.x,0,fixture.z).addScaledVector(sideLocal,-width/2-gap)];return candidates.filter(point=>Math.abs(point.x)<14&&point.z>-14&&point.z<14&&!this.shopperSpotBlocked(point.x,point.z)).map(point=>({point,path:this.findShopperPath(from,point)})).filter(candidate=>candidate.path.length>0&&candidate.path[candidate.path.length-1].distanceTo(candidate.point)<.58).sort((a,b)=>a.path.reduce((sum,p,i)=>sum+p.distanceTo(i?a.path[i-1]:from),0)-b.path.reduce((sum,p,i)=>sum+p.distanceTo(i?b.path[i-1]:from),0))[0]?.point}
@@ -414,7 +416,7 @@ export class Game {
   const angles=[0,.34*side,-.34*side,.78*side,-.78*side],fractions=[1,.72],previousDirection=c.velocity.lengthSq()>.09?c.velocity.clone().normalize():desired
   const selfOrder=c.aiOrder
   // A deterministic right-of-way rule prevents two neighbours from yielding to
-  // each other forever. The lower stable array index advances; the follower waits.
+  // each other forever. The lower permanent AI order advances; the follower waits.
   for(const other of this.shoppers){
    if(other===c||other.phase==='leave'&&c.phase==='leave')continue
    const relative=other.root.position.clone().sub(c.root.position),distance=relative.length()
