@@ -116,14 +116,21 @@ export class ShopperNavigation {
   snapshot(id: string): CrowdSnapshot | undefined {
     const managed = this.agents.get(id)
     if (!managed) return undefined
-    const position = managed.agent.position()
-    const velocity = managed.agent.velocity()
-    const desiredVelocity = managed.agent.desiredVelocityObstacleAdjusted()
+    const rawPosition = managed.agent.position()
+    const rawVelocity = managed.agent.velocity()
+    const rawDesiredVelocity = managed.agent.desiredVelocityObstacleAdjusted()
+    // The store floor is a flat Three.js plane at Y=0. Recast's rasterized
+    // walkable surface can report a cell-center offset (currently Y=0.2), so
+    // expose a grounded render snapshot while keeping Detour authoritative
+    // for horizontal movement and collision avoidance.
+    const position = { x: rawPosition.x, y: 0, z: rawPosition.z }
+    const velocity = { x: rawVelocity.x, y: 0, z: rawVelocity.z }
+    const desiredVelocity = { x: rawDesiredVelocity.x, y: 0, z: rawDesiredVelocity.z }
     return {
-      position: clone(position),
-      velocity: clone(velocity),
-      desiredVelocity: clone(desiredVelocity),
-      corners: managed.agent.corners().map(clone),
+      position,
+      velocity,
+      desiredVelocity,
+      corners: managed.agent.corners().map(corner => ({ x: corner.x, y: 0, z: corner.z })),
       stuck: managed.noProgressTime > 2.2,
       progress: managed.progressDistance,
       hasTarget: !!managed.target,

@@ -24,4 +24,22 @@ describe('Recast shopper navigation', () => {
     expect(preserved.position.x).toBeCloseTo(moved.position.x, 1)
     expect(preserved.hasTarget).toBe(true)
   })
+
+  it('reaches the outside exit target without lifting the agent above the floor', async () => {
+    const navigation = new ShopperNavigation()
+    await navigation.initialize()
+    expect(navigation.addAgent('leaving-shopper', { x: 0, y: 0, z: 8.8 }, {
+      radius: .28,
+      height: 1.8,
+      maxSpeed: 1.8,
+      maxAcceleration: 7,
+      separationWeight: 2,
+    })).toBe(true)
+    expect(navigation.setTarget('leaving-shopper', { x: 0, y: 0, z: 14.8 })).toBe(true)
+    for (let i = 0; i < 240; i++) navigation.update(1 / 30)
+    const leaving = navigation.snapshot('leaving-shopper')!
+    expect(leaving.position.z).toBeGreaterThan(13.8)
+    expect(leaving.position.y).toBeCloseTo(0, 4)
+    expect(leaving.velocity.y).toBeCloseTo(0, 4)
+  })
 })
