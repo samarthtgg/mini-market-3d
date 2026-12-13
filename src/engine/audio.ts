@@ -5,7 +5,7 @@
  * The starter ships no audio files: SFX are synthesized and the music is a generative ambient
  * pad. To use recorded assets, `load(url)` an AudioBuffer and `playBuffer()` it on either bus.
  */
-export type Sfx = 'pickup' | 'barcode' | 'checkout' | 'cash' | 'jump' | 'land' | 'hurt' | 'ui' | 'win' | 'lose' | 'dash'
+export type Sfx = 'pickup' | 'barcode' | 'checkout' | 'cash' | 'card' | 'contactless' | 'mobile' | 'declined' | 'change' | 'receipt' | 'jump' | 'land' | 'hurt' | 'ui' | 'win' | 'lose' | 'dash'
 
 export class Audio {
   readonly ctx: AudioContext
@@ -76,6 +76,12 @@ export class Audio {
       case 'barcode': tone(1480, 1480, 0.055, 'square', 0.2); tone(1960, 1960, 0.04, 'square', 0.14, 0.065); break
       case 'checkout': tone(520, 700, 0.12, 'sine', 0.18); tone(700, 980, 0.16, 'triangle', 0.18, 0.1); break
       case 'cash': tone(210, 240, 0.1, 'triangle', 0.2); tone(330, 420, 0.16, 'triangle', 0.16, 0.08); break
+      case 'card': tone(420, 580, 0.12, 'sine', 0.16); tone(580, 760, 0.12, 'triangle', 0.14, 0.1); break
+      case 'contactless': tone(900, 1200, 0.08, 'sine', 0.15); tone(1200, 1500, 0.12, 'sine', 0.12, 0.08); break
+      case 'mobile': tone(520, 820, 0.14, 'sine', 0.16); tone(820, 1040, 0.16, 'triangle', 0.14, 0.12); break
+      case 'declined': tone(240, 160, 0.22, 'sawtooth', 0.18); break
+      case 'change': tone(620, 520, 0.08, 'triangle', 0.16); tone(820, 700, 0.1, 'triangle', 0.14, 0.08); break
+      case 'receipt': tone(880, 1040, 0.08, 'sine', 0.16); tone(1040, 1320, 0.13, 'triangle', 0.14, 0.08); break
       case 'jump': tone(300, 620, 0.14, 'square', 0.12); break
       case 'land': tone(160, 70, 0.1, 'sine', 0.25); break
       case 'hurt': tone(220, 90, 0.28, 'sawtooth', 0.22); break

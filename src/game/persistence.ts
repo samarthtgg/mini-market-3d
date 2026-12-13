@@ -1,4 +1,5 @@
 export type PricingTier = 'loss' | 'maintain' | 'profit' | 'very-high'
+import type { PaymentMethod } from './checkout'
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 
 export type GameSave = {
@@ -18,6 +19,11 @@ export type GameSave = {
   carrying: { id: string; qty: number } | null
   dropped: { id: string; qty: number; x: number; z: number }[]
   carryingFixture: string | null
+  cashRevenue?: number
+  cardRevenue?: number
+  mobileRevenue?: number
+  transactionCount?: number
+  transactionHistory?: { id: string; method: PaymentMethod; total: number; day: number }[]
 }
 
 export const GAME_SAVE_KEY = 'marketday.game.v1'
@@ -40,6 +46,11 @@ export function parseGameSave(raw: string | null): GameSave | null {
       electricityDebt: Math.min(1_000_000_000, integer(data.electricityDebt)),
       cash: Math.max(0, Math.min(1_000_000_000, finite(data.cash, 250))),
       revenue: integer(data.revenue),
+      cashRevenue: integer(data.cashRevenue),
+      cardRevenue: integer(data.cardRevenue),
+      mobileRevenue: integer(data.mobileRevenue),
+      transactionCount: integer(data.transactionCount),
+      transactionHistory: list(data.transactionHistory).flatMap(item => typeof item.id === 'string' && (item.method === 'cash' || item.method === 'card' || item.method === 'contactless' || item.method === 'mobile') ? [{ id: item.id.slice(0, 80), method: item.method as PaymentMethod, total: Math.max(0, finite(item.total)), day: Math.max(1, integer(item.day, 1)) }] : []).slice(0, 100),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),
       shopOpen: data.shopOpen !== false,
