@@ -23,6 +23,7 @@ export type GameSave = {
   cardRevenue?: number
   mobileRevenue?: number
   transactionCount?: number
+  reputation?: number
   transactionHistory?: { id: string; method: PaymentMethod; total: number; day: number }[]
 }
 
@@ -50,6 +51,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       cardRevenue: integer(data.cardRevenue),
       mobileRevenue: integer(data.mobileRevenue),
       transactionCount: integer(data.transactionCount),
+      reputation: Math.max(0, Math.min(100, integer(data.reputation, 100))),
       transactionHistory: list(data.transactionHistory).flatMap(item => typeof item.id === 'string' && (item.method === 'cash' || item.method === 'card' || item.method === 'contactless' || item.method === 'mobile') ? [{ id: item.id.slice(0, 80), method: item.method as PaymentMethod, total: Math.max(0, finite(item.total)), day: Math.max(1, integer(item.day, 1)) }] : []).slice(0, 100),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),

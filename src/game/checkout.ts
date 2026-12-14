@@ -15,6 +15,7 @@ export type CheckoutSnapshot = {
   stage: CheckoutStage
   lines: CheckoutLine[]
   scanned: number
+  scannedSubtotal: number
   subtotal: number
   tax: number
   discount: number
@@ -22,6 +23,9 @@ export type CheckoutSnapshot = {
   method?: PaymentMethod
   cashReceived: number
   changeDue: number
+  changeReturned: number
+  wrongChange: boolean
+  customerMood: 'neutral' | 'happy' | 'angry'
   message: string
 }
 
@@ -40,11 +44,16 @@ export class CheckoutTransaction {
   readonly tax: number
   readonly discount: number
   readonly total: number
+  private readonly itemPrices: number[]
   stage: CheckoutStage = 'customer-arrives'
   scanned = 0
+  scannedSubtotal = 0
   method?: PaymentMethod
   cashReceived = 0
   changeDue = 0
+  changeReturned = 0
+  wrongChange = false
+  customerMood: 'neutral' | 'happy' | 'angry' = 'neutral'
   message = 'Customer arrived at checkout.'
 
   constructor(items: CheckoutItem[], id = `txn-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`) {
@@ -58,6 +67,7 @@ export class CheckoutTransaction {
       } else grouped.set(item.id, { id: item.id, name: item.name, color: item.color, qty: 1, unitPrice: money(item.price), subtotal: money(item.price) })
     }
     this.lines = [...grouped.values()]
+    this.itemPrices = items.map(item => money(item.price))
     this.subtotal = money(this.lines.reduce((sum, line) => sum + line.subtotal, 0))
     this.discount = 0
     this.tax = money(this.subtotal * 0.05)
@@ -68,6 +78,7 @@ export class CheckoutTransaction {
     if (this.stage === 'customer-arrives') this.stage = 'scanning'
     if (this.stage !== 'scanning' || this.scanned >= this.lines.reduce((sum, line) => sum + line.qty, 0)) return false
     this.scanned += 1
+    this.scannedSubtotal = money(this.scannedSubtotal + this.itemPrices[this.scanned - 1])
     this.message = `Scanned ${this.scanned} of ${this.lines.reduce((sum, line) => sum + line.qty, 0)} items.`
     if (this.scanned >= this.lines.reduce((sum, line) => sum + line.qty, 0)) {
       this.stage = 'payment-selection'
@@ -95,6 +106,8 @@ export class CheckoutTransaction {
     }
     this.cashReceived = tender
     this.changeDue = money(tender - this.total)
+    this.changeReturned = 0
+    this.wrongChange = false
     this.stage = this.changeDue > 0 ? 'change' : 'completed'
     this.message = this.changeDue > 0 ? `Return ₹${this.changeDue.toFixed(2)} change.` : 'Cash accepted.'
     return true
@@ -116,9 +129,30 @@ export class CheckoutTransaction {
 
   confirmChange(): boolean {
     if (this.stage !== 'change') return false
+    this.changeReturned = this.changeDue
+    this.wrongChange = false
+    this.customerMood = 'happy'
     this.stage = 'completed'
     this.message = 'Change returned. Payment complete.'
     return true
+  }
+
+  addChange(amount: number): boolean {
+    if (this.stage !== 'change') return false
+    this.changeReturned = money(this.changeReturned + Math.max(0, amount))
+    this.message = `Change placed ₹${this.changeReturned.toFixed(2)} of ₹${this.changeDue.toFixed(2)}.`
+    return true
+  }
+
+  confirmReturnedChange(): boolean {
+    if (this.stage !== 'change') return false
+    if (money(this.changeReturned) !== money(this.changeDue)) {
+      this.wrongChange = true
+      this.customerMood = 'angry'
+      this.message = `Wrong change. Return exactly ₹${this.changeDue.toFixed(2)}.`
+      return false
+    }
+    return this.confirmChange()
   }
 
   cancel(): boolean {
@@ -134,6 +168,7 @@ export class CheckoutTransaction {
       stage: this.stage,
       lines: this.lines.map(line => ({ ...line })),
       scanned: this.scanned,
+      scannedSubtotal: this.scannedSubtotal,
       subtotal: this.subtotal,
       tax: this.tax,
       discount: this.discount,
@@ -141,6 +176,9 @@ export class CheckoutTransaction {
       method: this.method,
       cashReceived: this.cashReceived,
       changeDue: this.changeDue,
+      changeReturned: this.changeReturned,
+      wrongChange: this.wrongChange,
+      customerMood: this.customerMood,
       message: this.message,
     }
   }
