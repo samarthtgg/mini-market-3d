@@ -97,6 +97,13 @@ export class Game {
   for(const light of this.checkoutScannerLights){light.visible=!!checkoutActive;light.scale.x=.72+.28*(.5+.5*Math.sin(this.t*18));(light.material as THREE.MeshBasicMaterial).opacity=checkoutActive?.18+.18*(.5+.5*Math.sin(this.t*18)):.0}
   this.checkoutFlash=Math.max(0,this.checkoutFlash-dt*3.8)
   for(const flash of this.checkoutGreenFlashes){flash.visible=this.checkoutFlash>0;(flash.material as THREE.MeshBasicMaterial).opacity=this.checkoutFlash*.9}
+  for(const shopper of this.shoppers) for(const item of shopper.scannedProducts){
+   if(!item.userData.scanSlide)continue
+   const progress=clamp((this.t-(item.userData.scanSlideStarted as number))/.34,0,1)
+   item.position.z=THREE.MathUtils.lerp(7.78,7.27,progress)
+   item.position.y=1.22+Math.sin(progress*Math.PI)*.08
+   if(progress>=1)item.userData.scanSlide=false
+  }
   this.updateFridgeDoors(dt)
   const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw))
   if(this.carryMesh)this.carryMesh.visible=!!this.carrying&&this.cameraMode==='third'
@@ -313,9 +320,9 @@ export class Game {
   if(!customer||!transaction||!transaction.confirmReturnedChange()){this.reputation=Math.max(0,this.reputation-3);this.audio.play('declined');this.toast(transaction?.message??'Return the exact change first.');this.publish();return}
   this.syncCheckoutFields(customer);this.audio.play('change');this.settleCheckout(customer)
  }
- public approvePayment():void{
+ public approvePayment(amount?:number):void{
   const customer=this.checkoutCustomer(),transaction=customer&&this.ensureCheckout(customer)
-  if(!customer||!transaction||!transaction.approveElectronic()){this.toast('No electronic payment is processing.');return}
+  if(!customer||!transaction||!transaction.approveElectronic(amount)){this.syncCheckoutFields(customer!);this.toast(transaction?.message??'No electronic payment is processing.');this.publish();return}
   this.syncCheckoutFields(customer);this.audio.play('receipt');this.settleCheckout(customer)
  }
  public declinePayment():void{
@@ -343,7 +350,7 @@ export class Game {
   this.refreshQueuePositions();this.audio.play('win');this.persistGameState();this.toast(`Payment complete · ₹${total.toFixed(2)} added to ${method} revenue.`);this.publish()
  }
  private addShopperBag(shopper:Shopper):void{if(shopper.root.userData.hasShoppingBag)return;shopper.root.userData.hasShoppingBag=true;const bag=new THREE.Group(),paper=mat('#cf9b57',.92),ink=mat('#245f50',.88),body=new THREE.Mesh(new THREE.BoxGeometry(.25,.29,.12),paper);body.position.y=.2;bag.add(body);for(const x of [-.07,.07]){const handle=new THREE.Mesh(new THREE.TorusGeometry(.042,.008,5,10,Math.PI),ink);handle.rotation.z=Math.PI;handle.position.set(x,.37,.003);bag.add(handle)}const mark=new THREE.Mesh(new THREE.BoxGeometry(.11,.055,.009),ink);mark.position.set(0,.21,.066);bag.add(mark);bag.position.set(-.48,.61,.10);shopper.root.add(bag)}
- private moveNextItemToConveyor(c:Shopper):boolean{const item=c.basketProducts.shift();if(!item)return false;c.basket.remove(item);const slot=c.scannedProducts.length,column=slot%4,row=Math.floor(slot/4);item.position.set(c.lane+(column-1.5)*.42,1.22,7.27-row*.31);item.rotation.set(0,0,0);this.scene.add(item);c.scannedProducts.push(item);return true}
+ private moveNextItemToConveyor(c:Shopper):boolean{const item=c.basketProducts.shift();if(!item)return false;c.basket.remove(item);const slot=c.scannedProducts.length,column=slot%4,row=Math.floor(slot/4);item.position.set(c.lane+(column-1.5)*.42,1.22,7.27-row*.31);item.rotation.set(0,0,0);item.userData.scanSlide=true;item.userData.scanSlideStarted=this.t;this.scene.add(item);c.scannedProducts.push(item);return true}
  private shopperSpotBlocked(x:number,z:number):boolean{return this.obstacles.some(o=>Math.abs(x-o.x)<o.w/2+SHOPPER_NAV_RADIUS&&Math.abs(z-o.z)<o.d/2+SHOPPER_NAV_RADIUS)}
  private segmentClear(a:THREE.Vector3,b:THREE.Vector3):boolean{
   const distance=a.distanceTo(b),steps=Math.max(1,Math.ceil(distance/.16)),escapeDepths=this.obstacles.map(o=>({o,depth:Math.min(o.w/2+SHOPPER_NAV_RADIUS-Math.abs(a.x-o.x),o.d/2+SHOPPER_NAV_RADIUS-Math.abs(a.z-o.z))})).filter(item=>item.depth>0)

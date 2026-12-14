@@ -21,6 +21,7 @@ export type CheckoutSnapshot = {
   discount: number
   total: number
   method?: PaymentMethod
+  cardEntered: number
   cashReceived: number
   changeDue: number
   changeReturned: number
@@ -49,6 +50,7 @@ export class CheckoutTransaction {
   scanned = 0
   scannedSubtotal = 0
   method?: PaymentMethod
+  cardEntered = 0
   cashReceived = 0
   changeDue = 0
   changeReturned = 0
@@ -113,8 +115,13 @@ export class CheckoutTransaction {
     return true
   }
 
-  approveElectronic(): boolean {
+  approveElectronic(amount = this.total): boolean {
     if (!this.method || this.method === 'cash' || this.stage !== 'processing') return false
+    this.cardEntered = money(amount)
+    if (this.cardEntered !== this.total) {
+      this.message = `Enter exactly ₹${this.total.toFixed(2)} to approve this card payment.`
+      return false
+    }
     this.stage = 'completed'
     this.message = 'Payment approved.'
     return true
@@ -174,6 +181,7 @@ export class CheckoutTransaction {
       discount: this.discount,
       total: this.total,
       method: this.method,
+      cardEntered: this.cardEntered,
       cashReceived: this.cashReceived,
       changeDue: this.changeDue,
       changeReturned: this.changeReturned,

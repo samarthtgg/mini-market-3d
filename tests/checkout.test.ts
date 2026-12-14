@@ -85,4 +85,15 @@ describe('checkout transaction state machine', () => {
     expect(transaction.confirmReturnedChange()).toBe(true)
     expect(transaction.stage).toBe('completed')
   })
+
+  it('requires the typed card amount to equal the final bill', () => {
+    const transaction = new CheckoutTransaction([{ id: 'soap', name: 'Soap', color: '#c90', price: 10.35 }], 'card-amount-test')
+    transaction.scanNext()
+    transaction.selectPayment('card')
+    expect(transaction.approveElectronic(10.35)).toBe(false)
+    expect(transaction.stage).toBe('processing')
+    expect(transaction.cardEntered).toBe(10.35)
+    expect(transaction.approveElectronic(10.87)).toBe(true)
+    expect(transaction.stage).toBe('completed')
+  })
 })
