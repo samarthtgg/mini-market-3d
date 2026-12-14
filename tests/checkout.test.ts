@@ -72,4 +72,17 @@ describe('checkout transaction state machine', () => {
     expect(transaction.confirmReturnedChange()).toBe(true)
     expect(transaction.customerMood).toBe('happy')
   })
+
+  it('accepts paise denominations and compares exact change in cents', () => {
+    const transaction = new CheckoutTransaction([{ id: 'tea', name: 'Tea', color: '#c90', price: 10.35 }], 'paise-test')
+    transaction.scanNext()
+    transaction.selectPayment('cash')
+    expect(transaction.acceptCash(20.5)).toBe(true)
+    expect(transaction.changeDue).toBe(9.63)
+    for (const denomination of [5, 2, 1, 1, .5, .1, .02]) transaction.addChange(denomination)
+    expect(transaction.confirmReturnedChange()).toBe(false)
+    transaction.addChange(.01)
+    expect(transaction.confirmReturnedChange()).toBe(true)
+    expect(transaction.stage).toBe('completed')
+  })
 })
