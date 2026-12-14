@@ -155,7 +155,8 @@ async function boot(): Promise<void> {
       root.querySelector('#billingTotal')!.textContent = `₹${checkout.total.toFixed(2)}`
       root.querySelector('#registerTotal')!.textContent = `₹${checkout.scannedSubtotal.toFixed(2)}`
       const giving = checkout.method === 'card' ? checkout.cardEntered : checkout.cashReceived
-      root.querySelector('#registerPaid')!.textContent = `CUSTOMER GIVING ₹${giving.toFixed(2)} · CHANGE DUE ₹${checkout.changeDue.toFixed(2)} · RETURNED ₹${checkout.changeReturned.toFixed(2)}`
+      const changeLabel = checkout.stage === 'change' || checkout.stage === 'completed' ? `CHANGE DUE ₹${checkout.changeDue.toFixed(2)}` : `MORE NEEDED ₹${checkout.changeDue.toFixed(2)}`
+      root.querySelector('#registerPaid')!.textContent = `CUSTOMER GIVING ₹${giving.toFixed(2)} · ${changeLabel} · RETURNED ₹${checkout.changeReturned.toFixed(2)}`
       root.querySelector('#cardAmountDisplay')!.textContent = `₹${cardInput || '0.00'}`
       root.querySelector('#billingMessage')!.textContent = `${checkout.customerMood === 'angry' ? '😠 ' : checkout.customerMood === 'happy' ? '🙂 ' : ''}${checkout.message}${checkout.wrongChange ? ' Reputation -3' : ''}`
     }
@@ -240,7 +241,7 @@ async function boot(): Promise<void> {
       const key = cardButton.dataset.card
       if (key === 'clear') cardInput = ''
       else if (key === 'delete') cardInput = cardInput.slice(0, -1)
-      else if (key === 'dot' && !cardInput.includes('.')) cardInput = cardInput || '0.'
+      else if (key === 'dot' && !cardInput.includes('.')) cardInput = cardInput ? `${cardInput}.` : '0.'
       else if (key && /^\d$/.test(key) && cardInput.replace('.', '').length < 9) cardInput += key
       root.querySelector('#cardAmountDisplay')!.textContent = `₹${cardInput || '0.00'}`
       return
