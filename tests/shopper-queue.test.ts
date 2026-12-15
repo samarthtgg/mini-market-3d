@@ -41,5 +41,11 @@ describe('shopper queue geometry', () => {
     stranded.repathCooldown = 0
     state.updateShoppers(0.1)
     expect(stranded.path.length).toBeGreaterThan(0)
+
+    stranded.recoveryFailures = 2
+    stranded.path = []
+    state.updateShoppers(0.1)
+    expect(stranded.phase).toBe('leave')
+    expect(stranded.root.position.z).toBeCloseTo(13.35)
   })
 })
