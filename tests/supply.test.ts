@@ -55,7 +55,7 @@ describe('shop progression and supplier deliveries', () => {
     const state = game as unknown as {
       player: THREE.Vector3; playerMesh: THREE.Group; cash: number; yaw: number; interact: () => void
       carrying?: { id: string; qty: number; mesh: THREE.Group }; carryHands?: THREE.Group
-      fixtures: { id: string; mesh: THREE.Group; displayCount: number }[]
+      fixtures: { id: string; mesh: THREE.Group; displayCount: number; x: number; z: number }[]
       deliveries: { id: string; qty: number; mesh: THREE.Group }[]
       droppedPackages: { id: string; qty: number; mesh: THREE.Group }[]
       droppedFixtures: { id: string; mesh: THREE.Group; x: number; z: number; yaw: number; displayCount: number }[]
@@ -157,24 +157,22 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     state.player.set(8, 0, 0)
     state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(15)
-    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 3 })
-    expect(state.carryMesh?.parent).toBe(state.playerMesh)
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
+    expect(game.getStats().carrying).toBeNull()
 
-    // The last free slot accepts one item; the next attempt against the full fixture is refused.
+    // The full fixture refuses further stock without putting a parcel in the player's hands.
     state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(16)
-    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 2 })
-    expect(state.carryMesh?.parent).toBe(state.playerMesh)
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
+    expect(game.getStats().carrying).toBeNull()
     state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(16)
-    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 2 })
-    game.placeOrThrow()
+    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
+    expect(game.getStats().carrying).toBeNull()
     state.droppedPackages.length = 0
     state.player.set(8, 0, 0)
 
     // Fixtures can be thrown and recovered, preserving any products displayed on them.
     const stand = state.fixtures.find(fixture => fixture.id === 'produce')!
+    state.player.set(stand.x, 0, stand.z)
     const stockedProducts = stand.displayCount
     state.interact()
     expect(game.getStats().carryingFixture).toBe('produce')
@@ -314,7 +312,9 @@ describe('shop progression and supplier deliveries', () => {
     state.scan(shopper)
     expect(shopper.scannedProducts).toHaveLength(1)
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
-    while (shopper.phase === 'queue') state.scan(shopper)
+    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+    const total = shopper.items.reduce((sum: number, id: string) => sum + products.find(product => product.id === id)!.price, 0)
+    game.submitPayment(total)
     expect(shopper.phase).toBe('leave')
     expect(shopper.root.userData.hasShoppingBag).toBe(true)
     expect(shopper.target.x).toBe(0)

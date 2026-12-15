@@ -5,6 +5,7 @@ import { GameLoop } from './engine/loop'
 import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
 import { TouchControls } from './ui/touch'
+import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -19,7 +20,7 @@ async function boot(): Promise<void> {
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
   <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><button data-act="install" id="installApp" class="install-app hidden">INSTALL AS AN APP</button><small>Android: install from Chrome’s menu or use the install button when it appears.</small><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop · V fridge</small></div></section>
   <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats" aria-label="Store stats"><span class="stat-card stat-cash"><small>CASH</small><b><i>₹</i><strong id="cash">250</strong></b></span><span class="stat-card"><small>SALES</small><b><i>₹</i><strong id="revenue">0</strong></b></span><span class="stat-card"><small>GUESTS</small><b><strong id="served">0</strong></b></span><span class="stat-card"><small>STORE LVL</small><b><strong id="level">1</strong></b></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button></header>
-  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><div class="toast" id="toast"></div>
+  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="fridge" id="fridgeAction" class="hidden">OPEN FRIDGE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button><button data-act="camera" class="camera-touch" aria-label="Switch camera view">FIRST PERSON</button></div></div>
   <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
   <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
@@ -130,6 +131,17 @@ async function boot(): Promise<void> {
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
     root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.paid - state.checkout.total}` : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
+    const checkoutPanel = root.querySelector<HTMLElement>('#checkoutPanel')!
+    if (!state.checkout || state.checkout.stage === 'scanning') {
+      checkoutPanel.classList.add('hidden')
+      checkoutPanel.innerHTML = ''
+    } else if (state.checkout.stage === 'change') {
+      checkoutPanel.classList.remove('hidden')
+      checkoutPanel.innerHTML = `<strong>CHANGE DUE · ₹${(state.checkout.paid - state.checkout.total).toFixed(2)}</strong><small>Hand the customer their change, then confirm.</small><button type="button" data-act="submitPayment" data-payment-confirm="change">GIVE CHANGE</button>`
+    } else {
+      checkoutPanel.classList.remove('hidden')
+      checkoutPanel.innerHTML = `<strong>${state.checkout.method.toUpperCase()} PAYMENT · ₹${state.checkout.total.toFixed(2)}</strong><label for="paymentAmount">Amount received</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" aria-label="Payment amount"><button type="button" data-act="submitPayment">CONFIRM PAYMENT</button><small>Enter the exact amount or more. Decimals such as 61.75 are accepted.</small>`
+    }
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
       const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
       const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
@@ -216,10 +228,19 @@ async function boot(): Promise<void> {
       case 'title': input.unlockPointer(); openTitle(); break
       case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
       case 'settingsClose': root.querySelector('.settings')!.classList.add('hidden'); break
+      case 'submitPayment': {
+        if (button.dataset.paymentConfirm === 'change') { game?.submitPayment(undefined); break }
+        const field = root.querySelector<HTMLInputElement>('#paymentAmount')
+        const amount = field ? parsePaymentAmount(field.value) : null
+        if (amount === null) { toast('Enter a valid payment amount, for example 61.75.'); field?.focus(); break }
+        game?.submitPayment(amount)
+        break
+      }
     }
   })
   root.addEventListener('input', event => {
     const element = event.target as HTMLInputElement
+    if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); return }
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
     if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
     if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }
