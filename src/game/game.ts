@@ -397,25 +397,12 @@ export class Game {
  }
  private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.5,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={aiOrder:this.nextShopperOrder++,root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],scannedProducts:[],items:[],shoppingPlan,shoppingIndex:0,scanned:0,queueSlot:-1,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
  private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,_dt:number):THREE.Vector3{
-  // Static fixtures are handled by the grid path. Dynamic shoppers use a
-  // deterministic right-of-way rule instead of competing left/right steering.
+  // Shopper paths already include the full static-fixture clearance. Other
+  // shoppers are transient, so they must never become hard obstacles: a
+  // right-of-way wait can otherwise deadlock two customers forever.
   if(toward.lengthSq()<.001)return new THREE.Vector3()
-  const desired=toward.clone().normalize()
-  const probeTime=.65
-  const candidate=c.root.position.clone().addScaledVector(desired,speed*probeTime)
-  if(!this.segmentClear(c.root.position,candidate))return new THREE.Vector3()
-  for(const other of this.shoppers){
-   if(other===c)continue
-   const relative=other.root.position.clone().sub(c.root.position)
-   const relativeVelocity=other.velocity.clone().sub(desired.clone().multiplyScalar(speed))
-   const denominator=relativeVelocity.lengthSq()
-   const closestTime=denominator>.0001?clamp(-relative.dot(relativeVelocity)/denominator,0,probeTime):0
-   const closest=relative.addScaledVector(relativeVelocity,closestTime).length()
-   // The shopper with the lower permanent order has right of way.
-   // The higher-order shopper waits instead of repeatedly switching sides.
-   if(closest<.82&&closestTime<probeTime*.9&&other.aiOrder<c.aiOrder&&c.recoveryFailures===0)return new THREE.Vector3()
-  }
-  return desired.multiplyScalar(speed)
+  const desired=toward.clone().normalize(),candidate=c.root.position.clone().addScaledVector(desired,speed*.65)
+  return this.segmentClear(c.root.position,candidate)?desired.multiplyScalar(speed):new THREE.Vector3()
  }
  private recoverShopperPath(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone(),candidates:THREE.Vector3[]=[]
