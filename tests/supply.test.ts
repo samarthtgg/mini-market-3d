@@ -293,7 +293,7 @@ describe('shop progression and supplier deliveries', () => {
     for (const stop of plan) {
       const target = state.getFixtureApproachPoint(stop.fixture, shopper.root.position)!
       state.setShopperTarget(shopper, target.x, target.z)
-      shopper.root.position.copy(shopper.target)
+      shopper.root.position.copy(shopper.target).add(new THREE.Vector3(.6, 0, 0))
       shopper.path = [shopper.target.clone()]
       shopper.pathIndex = 0
       shopper.timer = 0.01
