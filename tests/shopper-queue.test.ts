@@ -13,8 +13,10 @@ type TestGameState = {
   updateShoppers: (dt: number) => void
   sendShopperToExit: (shopper: any) => void
   getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined
+  shopperRouteReaches: (route: THREE.Vector3[], start: THREE.Vector3, target: THREE.Vector3) => boolean
   chooseShopperVelocity: (...args: any[]) => THREE.Vector3
   repathAroundFixture: (shopper: any) => boolean
+  recoverShopperPath: (shopper: any) => boolean
   stockReservations: Map<string, number>
 }
 
@@ -100,9 +102,66 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.items.length).toBeGreaterThan(0)
   })
 
+  it('buys from a clear display approach inside the accepted route-arrival radius', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.profile.returnChance = 0
+    const stop = shopper.shoppingPlan[0]
+    expect(stop).toBeDefined()
+    const front = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), stop.fixture.yaw)
+    const approach = state.getFixtureApproachPoint(stop.fixture, shopper.root.position)
+    expect(approach).toBeDefined()
+    const fixtureCenter = new THREE.Vector3(stop.fixture.x, 0, stop.fixture.z)
+    const blockedStart = fixtureCenter.clone().addScaledVector(front, 0.8)
+    const blockedTarget = fixtureCenter.clone().addScaledVector(front, 0.3)
+    expect(state.shopperRouteReaches([], blockedStart, blockedTarget)).toBe(false)
+    expect(state.shopperRouteReaches([blockedStart.clone()], blockedStart, blockedTarget)).toBe(false)
+    shopper.target.copy(approach!)
+    // Model a shopper whose route ended 0.55 m short of the display target.
+    shopper.root.position.copy(approach!).addScaledVector(front, 0.55)
+    shopper.path = [shopper.root.position.clone()]
+    shopper.pathIndex = 0
+    shopper.timer = 0.01
+
+    state.updateShoppers(0.02)
+    expect(shopper.items).toContain(stop.id)
+  })
+
+  it('does not treat an empty route outside interaction range as success or leave a shopper stranded', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    const target = new THREE.Vector3(7, 0, 0)
+    for (const distance of [0.5, 0.6]) {
+      const start = target.clone().add(new THREE.Vector3(0, 0, distance))
+      expect(state.shopperRouteReaches([], start, target)).toBe(true)
+    }
+    const outside = target.clone().add(new THREE.Vector3(0, 0, 0.73))
+    expect(state.shopperRouteReaches([], outside, target)).toBe(false)
+
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'shop'
+    shopper.target.copy(shopper.root.position).add(new THREE.Vector3(0.73, 0, 0))
+    shopper.path = []
+    shopper.pathIndex = 0
+    shopper.progressTimer = 1.5
+    shopper.repathCooldown = 0
+    state.recoverShopperPath = () => false
+    state.repathAroundFixture = () => false
+    for (let frame = 0; frame < 80 && shopper.phase !== 'leave'; frame++) state.updateShoppers(0.1)
+    expect(shopper.phase).toBe('leave')
+  })
+
   it('approaches grocery, fridge, and produce fixtures from their service face, including rotated fixtures', () => {
     const game = createGame()
     const state = game as unknown as TestGameState
+    const dimensions: Record<string, { width: number; depth: number }> = {
+      shelf: { width: 1.7, depth: 1.25 },
+      fridge: { width: 2.1, depth: 1.2 },
+      produce: { width: 1.7, depth: 1.15 },
+    }
     for (const id of ['shelf', 'fridge', 'produce']) {
       for (const yaw of [0, Math.PI / 2]) {
         const fixture = { id, x: 7, z: 0, yaw }
@@ -112,6 +171,7 @@ describe('shopper queue geometry and navigation', () => {
         expect(approach, `${id} at yaw ${yaw} should have a reachable service point`).toBeDefined()
         const offset = approach!.sub(new THREE.Vector3(fixture.x, 0, fixture.z))
         expect(offset.dot(front)).toBeGreaterThan(0.8)
+        expect(offset.length()).toBeCloseTo(dimensions[id].depth / 2 + 0.52, 5)
       }
     }
   })
