@@ -63,15 +63,120 @@ describe('shopper queue geometry and navigation', () => {
     expect(stranded.path.length).toBeGreaterThan(0)
 
     stranded.recoveryFailures = 2
+    state.updateShoppers(0.1)
+    expect(stranded.phase).toBe('queue')
+
+    const beforeRescue = stranded.root.position.clone()
+    stranded.recoveryFailures = 4
     stranded.path = []
     state.updateShoppers(0.1)
     expect(stranded.phase).toBe('leave')
-    expect(stranded.root.position.z).toBeCloseTo(13.35)
+    expect(stranded.root.position.toArray()).toEqual(beforeRescue.toArray())
+    expect(stranded.target.z).toBe(15)
+    expect(stranded.blockedTimer).toBe(0)
+    expect(stranded.progressTimer).toBe(0)
 
-    stranded.root.position.z = 15.2
-    state.sendShopperToExit(stranded)
+    const scanned = new THREE.Group()
+    const basketItem = new THREE.Group()
+    game.scene.add(scanned)
+    stranded.basket.add(basketItem)
+    stranded.scannedProducts.push(scanned)
+    stranded.basketProducts.push(basketItem)
+    stranded.recoveryFailures = 4
+    stranded.path = []
     state.updateShoppers(0.1)
-    expect(state.shoppers).toContain(stranded)
+    expect(state.shoppers).not.toContain(stranded)
+    expect(stranded.root.parent).toBeNull()
+    expect(scanned.parent).toBeNull()
+    expect(basketItem.parent).toBeNull()
+  })
+
+  it('finishes a stalled shopping trip normally when the shopper already picked up products', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.profile.personality = 'regular'
+    shopper.items = ['rice']
+    const basketItem = new THREE.Group()
+    shopper.basket.add(basketItem)
+    shopper.basketProducts.push(basketItem)
+    const start = shopper.root.position.clone()
+    shopper.recoveryFailures = 4
+
+    state.updateShoppers(0.1)
+
+    expect(shopper.phase).toBe('queue')
+    expect(shopper.basketProducts).toContain(basketItem)
+    expect(shopper.root.position.toArray()).toEqual(start.toArray())
+  })
+
+  it('reports shopper movement and recovery diagnostics through debugShoppers()', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.target.set(1, 0, 2)
+    shopper.path = [new THREE.Vector3(1, 0, 2)]
+    shopper.velocity.set(3, 0, 4)
+    shopper.blockedTimer = 0.7
+    shopper.progressTimer = 1.2
+    shopper.recoveryFailures = 3
+
+    const [debug] = game.debugShoppers()
+    expect(debug).toEqual({
+      aiOrder: shopper.aiOrder,
+      phase: shopper.phase,
+      x: shopper.root.position.x,
+      z: shopper.root.position.z,
+      target: { x: 1, y: 0, z: 2 },
+      pathLength: 1,
+      speed: 5,
+      blockedTimer: 0.7,
+      progressTimer: 1.2,
+      recoveryFailures: 3,
+      rootVisible: true,
+      rootAttached: true,
+    })
+  })
+
+  it('does not animate shopper gait below the real-motion thresholds', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'queue'
+    shopper.target.copy(shopper.root.position).add(new THREE.Vector3(0, 0, -0.19))
+    shopper.path = []
+    shopper.arms.forEach((arm: THREE.Group) => { arm.rotation.x = 1 })
+    shopper.legs.forEach((leg: THREE.Group) => { leg.rotation.x = 1 })
+    const start = shopper.root.position.clone()
+    const animationTime = shopper.animationTime
+
+    state.updateShoppers(0.05)
+
+    expect(shopper.root.position.toArray()).toEqual(start.toArray())
+    expect(shopper.animationTime).toBe(animationTime)
+    expect(shopper.arms.every((arm: THREE.Group) => arm.rotation.x < 1)).toBe(true)
+    expect(shopper.legs.every((leg: THREE.Group) => leg.rotation.x < 1)).toBe(true)
+
+    shopper.phase = 'shop'
+    shopper.target.copy(shopper.root.position).add(new THREE.Vector3(0, 0, -2))
+    shopper.path = [shopper.root.position.clone().add(new THREE.Vector3(0.5, 0, 0))]
+    shopper.repathCooldown = 1
+    shopper.arms.forEach((arm: THREE.Group) => { arm.rotation.x = 1 })
+    shopper.legs.forEach((leg: THREE.Group) => { leg.rotation.x = 1 })
+    const beforeSmallStep = shopper.root.position.clone()
+    const beforeHeading = shopper.root.rotation.y
+    state.chooseShopperVelocity = () => new THREE.Vector3(0.2, 0, 0)
+
+    state.updateShoppers(0.05)
+
+    expect(shopper.root.position.distanceTo(beforeSmallStep)).toBeGreaterThan(0)
+    expect(shopper.animationTime).toBe(animationTime)
+    expect(shopper.root.rotation.y).toBe(beforeHeading)
+    expect(shopper.arms.every((arm: THREE.Group) => Math.abs(arm.rotation.x) < 1)).toBe(true)
+    expect(shopper.legs.every((leg: THREE.Group) => Math.abs(leg.rotation.x) < 1)).toBe(true)
   })
 
   it('keeps a shopper on the trip after a successful recovery and lets them buy from the display', () => {
