@@ -8,10 +8,15 @@ import type { Renderer } from '../src/engine/renderer'
 
 type TestGameState = {
   shoppers: any[]
+  cashierSeconds: number
+  staff: number
+  served: number
   spawnShopper: () => void
   refreshQueuePositions: () => void
   updateShoppers: (dt: number) => void
+  scan: (shopper: any) => void
   sendShopperToExit: (shopper: any) => void
+  shopperWithinReach: (position: THREE.Vector3, target: THREE.Vector3) => boolean
   getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined
   shopperRouteReaches: (route: THREE.Vector3[], start: THREE.Vector3, target: THREE.Vector3) => boolean
   chooseShopperVelocity: (...args: any[]) => THREE.Vector3
@@ -111,6 +116,80 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.root.position.toArray()).toEqual(start.toArray())
   })
 
+  it('removes a leaving shopper who is inside the exit zone even if their path index is stale', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'leave'
+    shopper.root.position.set(0.1, 0, 14.65)
+    shopper.target.set(0, 0, 15)
+    shopper.path = [new THREE.Vector3(0, 0, 10), new THREE.Vector3(0.5, 0, 14.8), shopper.target.clone()]
+    shopper.pathIndex = 1
+    state.chooseShopperVelocity = () => new THREE.Vector3()
+
+    state.updateShoppers(0.05)
+
+    expect(shopper.pathIndex).toBe(1)
+    expect(state.shoppers).not.toContain(shopper)
+    expect(shopper.root.parent).toBeNull()
+  })
+
+  it('walks from shopping through player checkout and leaves without teleporting', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.profile.personality = 'regular'
+    shopper.profile.returnChance = 0
+    expect(shopper.shoppingPlan.length).toBeGreaterThan(0)
+
+    for (let frame = 0; frame < 2400 && shopper.phase === 'shop'; frame++) state.updateShoppers(0.05)
+    expect(shopper.phase).toBe('queue')
+    expect(shopper.items.length).toBeGreaterThan(0)
+    expect(shopper.scanned).toBe(0)
+
+    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+    expect(shopper.checkoutStage).toBe('payment')
+    const checkoutPosition = shopper.root.position.clone()
+    game.submitPayment(shopper.paymentTotal)
+    expect(shopper.phase).toBe('leave')
+    expect(shopper.root.position.toArray()).toEqual(checkoutPosition.toArray())
+
+    let walkedTowardExit = false
+    for (let frame = 0; frame < 2400 && state.shoppers.includes(shopper); frame++) {
+      state.updateShoppers(0.05)
+      if (shopper.root.position.distanceTo(checkoutPosition) > 0.2) walkedTowardExit = true
+    }
+    expect(walkedTowardExit).toBe(true)
+    expect(state.shoppers).not.toContain(shopper)
+    expect(shopper.root.parent).toBeNull()
+  })
+
+  it('lets an active cashier serve a shopper and complete the exit walk', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.cashierSeconds = 3600
+    state.staff = 1
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.profile.personality = 'regular'
+    shopper.profile.returnChance = 0
+    const phases = new Set([shopper.phase])
+
+    for (let frame = 0; frame < 3200 && state.shoppers.includes(shopper); frame++) {
+      state.updateShoppers(0.05)
+      phases.add(shopper.phase)
+    }
+
+    expect(phases.has('queue')).toBe(true)
+    expect(phases.has('leave')).toBe(true)
+    expect(shopper.scanned).toBe(shopper.items.length)
+    expect(state.served).toBe(1)
+    expect(state.shoppers).not.toContain(shopper)
+    expect(shopper.root.parent).toBeNull()
+  })
+
   it('reports shopper movement and recovery diagnostics through debugShoppers()', () => {
     const game = createGame()
     const state = game as unknown as TestGameState
@@ -130,11 +209,23 @@ describe('shopper queue geometry and navigation', () => {
       x: shopper.root.position.x,
       z: shopper.root.position.z,
       target: { x: 1, y: 0, z: 2 },
+      targetDistance: shopper.root.position.distanceTo(shopper.target),
+      withinReach: state.shopperWithinReach(shopper.root.position, shopper.target),
       pathLength: 1,
+      pathIndex: 0,
       speed: 5,
       blockedTimer: 0.7,
       progressTimer: 1.2,
       recoveryFailures: 3,
+      repathCooldown: shopper.repathCooldown,
+      shoppingIndex: shopper.shoppingIndex,
+      planLength: shopper.shoppingPlan.length,
+      itemCount: shopper.items.length,
+      scannedCount: shopper.scanned,
+      browseTimer: shopper.timer,
+      queueTimer: shopper.queueTimer,
+      checkoutStage: shopper.checkoutStage,
+      cashierSeconds: state.cashierSeconds,
       rootVisible: true,
       rootAttached: true,
     })
