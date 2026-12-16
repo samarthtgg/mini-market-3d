@@ -47,6 +47,8 @@ describe('shopper queue geometry', () => {
     state.updateShoppers(0.1)
     expect(stranded.phase).toBe('leave')
     expect(stranded.root.position.z).toBeCloseTo(13.35)
+    expect(stranded.root.visible).toBe(true)
+    expect(stranded.root.parent).toBe(game.scene)
 
     stranded.root.position.z = 15.2
     state.sendShopperToExit(stranded)
