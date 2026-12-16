@@ -1,11 +1,12 @@
 import './styles/main.css'
+import { normalizePaymentInput } from './ui/payment'
 import { Audio } from './engine/audio'
 import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
 import { TouchControls } from './ui/touch'
-import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
+
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -129,7 +130,7 @@ async function boot(): Promise<void> {
     cashierRent.querySelector('span')!.textContent = cashierActive ? 'Cashier currently on shift' : 'Rent cashier · 1 hour'
     cashierRent.querySelector('b')!.textContent = cashierActive ? 'ACTIVE' : '₹600'
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
-    root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
+    root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and drag each item to the red scanner'
     root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.paid - state.checkout.total}` : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
     const checkoutPanel = root.querySelector<HTMLElement>('#checkoutPanel')!
     if (!state.checkout || state.checkout.stage === 'scanning') {
@@ -137,10 +138,16 @@ async function boot(): Promise<void> {
       checkoutPanel.innerHTML = ''
     } else if (state.checkout.stage === 'change') {
       checkoutPanel.classList.remove('hidden')
-      checkoutPanel.innerHTML = `<strong>CHANGE DUE · ₹${(state.checkout.paid - state.checkout.total).toFixed(2)}</strong><small>Hand the customer their change, then confirm.</small><button type="button" data-act="submitPayment" data-payment-confirm="change">GIVE CHANGE</button>`
+      const due = Math.max(0, state.checkout.paid - state.checkout.total)
+      checkoutPanel.innerHTML = `<strong>CHANGE DUE · ₹${due.toFixed(2)}</strong><small>Selected ₹${state.checkout.changeGiven.toFixed(2)} · tap notes or coins to make exact change.</small><div class="denomination-row">${[0.05,0.1,0.2,0.5,1,2,5,10,20,50,100,200,500].map(value => `<button type="button" data-act="changeDenomination" data-denom="${value}">₹${value < 1 ? value.toFixed(2) : value}</button>`).join('')}</div><button type="button" data-act="submitPayment" data-payment-confirm="change">GIVE ₹${state.checkout.changeGiven.toFixed(2)} CHANGE</button>`
     } else {
       checkoutPanel.classList.remove('hidden')
-      checkoutPanel.innerHTML = `<strong>${state.checkout.method.toUpperCase()} PAYMENT · ₹${state.checkout.total.toFixed(2)}</strong><label for="paymentAmount">Amount received</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" aria-label="Payment amount"><button type="button" data-act="submitPayment">CONFIRM PAYMENT</button><small>Enter the exact amount or more. Decimals such as 61.75 are accepted.</small>`
+      if (state.checkout.method === 'cash') {
+        checkoutPanel.innerHTML = `<strong>CASH PAYMENT · ₹${state.checkout.total.toFixed(2)}</strong><small>Customer gave ₹${state.checkout.given.toFixed(2)} · select notes and coins from the drawer.</small><div class="denomination-row">${[0.05,0.1,0.2,0.5,10,20,50,100,200,500].map(value => `<button type="button" data-act="paymentDenomination" data-denom="${value}">₹${value < 1 ? value.toFixed(2) : value}</button>`).join('')}</div><button type="button" data-act="submitPayment">ACCEPT ₹${state.checkout.given.toFixed(2)}</button><small>Exact cash is accepted; overpayment opens the change drawer.</small>`
+      } else {
+        const processing = state.checkout.status === 'processing'
+        checkoutPanel.innerHTML = `<strong>${state.checkout.method.toUpperCase()} TERMINAL · ₹${state.checkout.total.toFixed(2)}</strong><small>${processing ? 'Processing…' : state.checkout.status === 'declined' ? 'Declined — customer must pay cash.' : 'Customer is tapping the card on the terminal.'}</small><button type="button" data-act="submitPayment" ${processing ? 'disabled' : ''}>${processing ? 'PROCESSING 1.5s…' : state.checkout.status === 'declined' ? 'SWITCH TO CASH' : 'TAP TERMINAL'}</button>`
+      }
     }
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
       const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
@@ -163,11 +170,11 @@ async function boot(): Promise<void> {
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
     carryAction.textContent = 'THROW'
-    root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'SCAN / USE'
+    root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'USE'
     const fridgeAction = root.querySelector<HTMLButtonElement>('#fridgeAction')!
     fridgeAction.classList.toggle('hidden', !state.fridgeNearby)
     fridgeAction.textContent = state.fridgeOpen ? 'CLOSE FRIDGE' : 'OPEN FRIDGE'
-    root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture)
+    root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture && !state.checkoutHeld)
     renderCatalog(state)
     const pricingRows = root.querySelector<HTMLElement>('#pricingRows')!, focusedPriceId = (document.activeElement as HTMLElement|null)?.dataset.priceId
     if (focusedPriceId) { for (const input of pricingRows.querySelectorAll<HTMLInputElement>('[data-price-id]')) { const product=state.stock.find(item=>item.id===input.dataset.priceId); if(!product)continue; const value=pricingTiers.indexOf(product.tier??'maintain'),row=input.closest('.pricing-row'); input.value=String(value); row?.querySelector<HTMLElement>('.tier-label') && (row.querySelector<HTMLElement>('.tier-label')!.textContent=pricingLabels[value]); const price=row?.querySelector('span b')?.nextElementSibling; if(price)price.textContent=`₹${product.price} retail · ${pricingLabels[value]}` } } else pricingRows.innerHTML = state.stock.filter(product => product.qty > 0).map(product => { const tier = product.tier ?? 'maintain'; const value = pricingTiers.indexOf(tier); return `<label class="pricing-row"><span><b>${escapeHTML(product.name)}</b><small>₹${product.price} retail · ${pricingLabels[value]}</small></span><span class="price-slider"><input type="range" min="0" max="3" step="1" value="${value}" data-price-id="${escapeHTML(product.id)}" aria-label="Price tier for ${escapeHTML(product.name)}"><small>Loss · Maintain · Profit · Very High</small></span><small class="tier-label">${pricingLabels[value]}</small></label>` }).join('') || '<p class="catalog-empty">Restock products before setting retail prices.</p>'
@@ -228,14 +235,9 @@ async function boot(): Promise<void> {
       case 'title': input.unlockPointer(); openTitle(); break
       case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
       case 'settingsClose': root.querySelector('.settings')!.classList.add('hidden'); break
-      case 'submitPayment': {
-        if (button.dataset.paymentConfirm === 'change') { game?.submitPayment(undefined); break }
-        const field = root.querySelector<HTMLInputElement>('#paymentAmount')
-        const amount = field ? parsePaymentAmount(field.value) : null
-        if (amount === null) { toast('Enter a valid payment amount, for example 61.75.'); field?.focus(); break }
-        game?.submitPayment(amount)
-        break
-      }
+      case 'paymentDenomination': game?.addPaymentDenomination(Number(button.dataset.denom)); break
+      case 'changeDenomination': game?.addChangeDenomination(Number(button.dataset.denom)); break
+      case 'submitPayment': game?.submitPayment(); break
     }
   })
   root.addEventListener('input', event => {

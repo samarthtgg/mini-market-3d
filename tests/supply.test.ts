@@ -231,7 +231,7 @@ describe('shop progression and supplier deliveries', () => {
     const state = game as unknown as {
       shopOpen: boolean; spawn: number; shoppers: any[]; player: THREE.Vector3; yaw: number; avatarYaw: number
       spawnShopper: () => void; setShopperTarget: (shopper: any, x: number, z: number) => void; getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined; interact: () => void
-      segmentClear: (a: THREE.Vector3, b: THREE.Vector3) => boolean; scan: (shopper: any) => void
+      segmentClear: (a: THREE.Vector3, b: THREE.Vector3) => boolean; ensureCheckoutTable: (shopper: any) => void; updateCheckoutScanner: (shopper: any, dt: number) => void; heldCheckout?: { shopper: any; index: number; mesh: THREE.Group }
       fixtures: { displayedProducts: { id: string; mesh: THREE.Group }[] }[]
     }
 
@@ -309,10 +309,22 @@ describe('shop progression and supplier deliveries', () => {
     expect(shopper.basketProducts).toHaveLength(plan.length)
     expect(shopper.basket.children.length).toBeGreaterThan(plan.length)
 
-    state.scan(shopper)
+    state.ensureCheckoutTable(shopper)
+    const firstCheckoutMesh = shopper.checkoutMeshes[0] as THREE.Group
+    firstCheckoutMesh.position.set(shopper.lane - .72, 1.35, 6.73)
+    firstCheckoutMesh.rotation.y = Math.PI
+    state.heldCheckout = { shopper, index: 0, mesh: firstCheckoutMesh }
+    state.updateCheckoutScanner(shopper, .31)
     expect(shopper.scannedProducts).toHaveLength(1)
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
-    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+    while (shopper.scanned < shopper.items.length) {
+      const index = shopper.checkoutItems.findIndex((item: any) => !item.scanned)
+      const mesh = shopper.checkoutMeshes[index] as THREE.Group
+      mesh.position.set(shopper.lane - .72, 1.35, 6.73)
+      mesh.rotation.y = Math.PI
+      state.heldCheckout = { shopper, index, mesh }
+      game.step(.31)
+    }
     const total = shopper.items.reduce((sum: number, id: string) => sum + products.find(product => product.id === id)!.price, 0)
     game.submitPayment(total)
     expect(shopper.phase).toBe('leave')
