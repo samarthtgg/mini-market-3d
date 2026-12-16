@@ -539,22 +539,34 @@ describe('family shoppers and working refrigerator', () => {
     const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
     const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
     game.start()
-    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; updateShoppers: (dt: number) => void; activeCustomer: any }
+    const state = game as unknown as { shoppers: any[]; spawnShopper: () => void; updateShoppers: (dt: number) => void; activeCustomer: any; scan: (shopper: any) => void }
     state.spawnShopper()
     const shopper = state.shoppers[0]
     shopper.profile.personality = 'impatient'
     shopper.profile.queueLimit = 2
     const stop = shopper.shoppingPlan[0]
+    const secondDisplayIndex = stop.fixture.displayedProducts.findIndex((item: { id: string }) => item.id !== stop.id)
+    expect(secondDisplayIndex).toBeGreaterThanOrEqual(0)
+    const secondStop = { id: stop.fixture.displayedProducts[secondDisplayIndex].id, fixture: stop.fixture }
     const product = products.find(item => item.id === stop.id)!
+    const secondProduct = products.find(item => item.id === secondStop.id)!
     const before = product.qty
+    const secondBefore = secondProduct.qty
     const index = stop.fixture.displayedProducts.findIndex((item: { id: string }) => item.id === stop.id)
     const [display] = stop.fixture.displayedProducts.splice(index, 1)
+    const [secondDisplay] = stop.fixture.displayedProducts.splice(secondDisplayIndex > index ? secondDisplayIndex - 1 : secondDisplayIndex, 1)
     stop.fixture.mesh.remove(display.mesh)
+    stop.fixture.mesh.remove(secondDisplay.mesh)
     stop.fixture.displayCount = stop.fixture.displayedProducts.length
     product.qty--
+    secondProduct.qty--
     shopper.basket.add(display.mesh)
+    shopper.basket.add(secondDisplay.mesh)
     shopper.basketProducts.push(display.mesh)
+    shopper.basketProducts.push(secondDisplay.mesh)
     shopper.items.push(stop.id)
+    shopper.items.push(secondStop.id)
+    shopper.shoppingPlan = [stop, secondStop]
     shopper.shoppingIndex = shopper.shoppingPlan.length
     shopper.phase = 'queue'
     shopper.queueTimer = 13.9
@@ -562,12 +574,16 @@ describe('family shoppers and working refrigerator', () => {
     shopper.path = [shopper.target.clone()]
     shopper.pathIndex = 0
     state.activeCustomer = shopper
+    state.scan(shopper)
+    expect(shopper.scanned).toBe(1)
 
     state.updateShoppers(.2)
     expect(shopper.phase).toBe('leave')
     expect(shopper.items).toHaveLength(0)
     expect(product.qty).toBe(before)
+    expect(secondProduct.qty).toBe(secondBefore)
     expect(stop.fixture.displayedProducts.some((item: { id: string }) => item.id === stop.id)).toBe(true)
+    expect(stop.fixture.displayedProducts.some((item: { id: string }) => item.id === secondStop.id)).toBe(true)
     expect(state.activeCustomer).toBeNull()
   })
 
