@@ -200,6 +200,45 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.root.parent).toBeNull()
   })
 
+  it('moves a crowd through the entrance without long navigation pauses', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      for (let index = 0; index < 12; index++) {
+        state.spawnShopper()
+        state.stockReservations.clear()
+        const shopper = state.shoppers.at(-1)
+        shopper.profile.personality = 'regular'
+        shopper.profile.returnChance = 0
+        shopper.profile.browseSeconds = 1.8
+      }
+      state.shopOpen = false
+      const crowd = [...state.shoppers]
+      const crossingTimes = new Map(crowd.map(shopper => [shopper, null as number | null]))
+      const pauses = new Map(crowd.map(shopper => [shopper, { current: 0, max: 0 }]))
+
+      for (let frame = 1; frame <= 80 && crowd.some(shopper => crossingTimes.get(shopper) === null); frame++) {
+        game.step(0.05)
+        for (const shopper of crowd) {
+          const debug = game.debugShoppers().find(item => item.aiOrder === shopper.aiOrder)
+          if (!debug) continue
+          if (crossingTimes.get(shopper) === null && shopper.root.position.z < 13.25) crossingTimes.set(shopper, frame * 0.05)
+          const pause = pauses.get(shopper)!
+          if (!debug.withinReach && debug.speed < 0.05) {
+            pause.current += 0.05
+            pause.max = Math.max(pause.max, pause.current)
+          } else pause.current = 0
+        }
+      }
+
+      for (const shopper of crowd) {
+        expect(crossingTimes.get(shopper), `shopper ${shopper.aiOrder} should leave the entrance`).not.toBeNull()
+        expect(crossingTimes.get(shopper)!).toBeLessThanOrEqual(3)
+        expect(pauses.get(shopper)!.max).toBeLessThanOrEqual(1)
+      }
+    })
+  })
+
   it('lets a shopper without a hired cashier self-check out and leave in the real game loop', () => {
     withTestInventory(40, () => {
       const game = createGame()
