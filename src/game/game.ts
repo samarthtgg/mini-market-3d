@@ -341,12 +341,11 @@ export class Game {
   for(const {o} of near){
    const pad=.78
    const candidates=[new THREE.Vector3(o.x-o.w/2-pad,0,o.z-o.d/2-pad),new THREE.Vector3(o.x+o.w/2+pad,0,o.z-o.d/2-pad),new THREE.Vector3(o.x-o.w/2-pad,0,o.z+o.d/2+pad),new THREE.Vector3(o.x+o.w/2+pad,0,o.z+o.d/2+pad),new THREE.Vector3(o.x-o.w/2-pad,0,o.z),new THREE.Vector3(o.x+o.w/2+pad,0,o.z),new THREE.Vector3(o.x,0,o.z-o.d/2-pad),new THREE.Vector3(o.x,0,o.z+o.d/2+pad)]
-   const choices=candidates.filter(p=>Math.abs(p.x)<13.8&&p.z>-13.8&&p.z<13.1&&!this.shopperSpotBlocked(p.x,p.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(p)<.85)).map(p=>{const first=this.findShopperPath(start,p);const second=this.findShopperPath(p,goal);return{p,first,second}}).filter(item=>this.shopperRouteReaches(item.first,start,item.p)&&this.shopperRouteReaches(item.second,item.p,goal)).sort((a,b)=>a.first.length+a.second.length-(b.first.length+b.second.length))
-   if(choices.length){const choice=choices[0];c.path=[...choice.first,...choice.second];c.pathIndex=0;return true}
+   const choices=candidates.filter(point=>Math.abs(point.x)<13.8&&point.z> -13.8&&point.z<13.1&&!this.shopperSpotBlocked(point.x,point.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(point)<.85)).map(point=>({point,route:this.findShopperRouteVia(start,point,goal)})).filter((item):item is {point:THREE.Vector3;route:THREE.Vector3[]}=>!!item.route).sort((a,b)=>a.route.reduce((sum,point,index)=>sum+point.distanceTo(index?a.route[index-1]:start),0)-b.route.reduce((sum,point,index)=>sum+point.distanceTo(index?b.route[index-1]:start),0))
+   if(choices.length){c.path=choices[0].route;c.pathIndex=0;return true}
   }
   return false
  }
-
  private repathShoppers():void{for(const shopper of this.shoppers)this.setShopperTarget(shopper,shopper.target.x,shopper.target.z)}
  private refreshQueuePositions():void{
   for(const lane of [-3.4,3.4]){
@@ -449,11 +448,22 @@ export class Game {
   const desired=toward.clone().normalize(),lookAhead=Math.min(speed*.65,toward.length()),candidate=c.root.position.clone().addScaledVector(desired,lookAhead)
   return this.segmentClear(c.root.position,candidate)?desired.multiplyScalar(speed):new THREE.Vector3()
  }
+ private findShopperRouteVia(start:THREE.Vector3,via:THREE.Vector3,goal:THREE.Vector3):THREE.Vector3[]|undefined{
+  const first=this.findShopperPath(start,via)
+  if(!this.shopperRouteReaches(first,start,via))return
+  // The first path may stop short of `via`; its last waypoint is the only safe handoff point for leg two.
+  const junction=first[first.length-1]??start
+  const second=this.findShopperPath(junction,goal)
+  if(!this.shopperRouteReaches(second,junction,goal))return
+  const route=[...first]
+  for(const point of second)if(!route.length||point.distanceTo(route[route.length-1])>.08)route.push(point)
+  return route.length?route:undefined
+ }
  private recoverShopperPath(c:Shopper):boolean{
   const start=c.root.position.clone(),goal=c.target.clone(),candidates:THREE.Vector3[]=[]
   for(const radius of [1,1.55,2.15,2.8])for(let i=0;i<16;i++){const angle=i*Math.PI/8;candidates.push(start.clone().add(new THREE.Vector3(Math.cos(angle)*radius,0,Math.sin(angle)*radius)))}
-  const choices=candidates.filter(point=>Math.abs(point.x)<13.8&&point.z> -13.8&&point.z<13.1&&!this.shopperSpotBlocked(point.x,point.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(point)<.82)).map(point=>{const first=this.findShopperPath(start,point),second=this.findShopperPath(point,goal),validFirst=this.shopperRouteReaches(first,start,point),validSecond=this.shopperRouteReaches(second,point,goal);return{point,first,second,validFirst,validSecond,score:start.distanceTo(point)+point.distanceTo(goal)}}).filter(item=>item.validFirst&&item.validSecond).sort((a,b)=>a.score-b.score)
-  if(choices.length){const choice=choices[0];c.path=[...choice.first,...choice.second];c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
+  const choices=candidates.filter(point=>Math.abs(point.x)<13.8&&point.z> -13.8&&point.z<13.1&&!this.shopperSpotBlocked(point.x,point.z)&&!this.shoppers.some(other=>other!==c&&other.root.position.distanceTo(point)<.82)).map(point=>({point,route:this.findShopperRouteVia(start,point,goal)})).filter((item):item is {point:THREE.Vector3;route:THREE.Vector3[]}=>!!item.route).map(item=>({...item,score:start.distanceTo(item.point)+item.point.distanceTo(goal)})).sort((a,b)=>a.score-b.score)
+  if(choices.length){c.path=choices[0].route;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   const direct=this.findShopperPath(start,goal)
   if(this.shopperRouteReaches(direct,start,goal)){c.path=direct;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   return false

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { Game } from '../src/game/game'
+import { Game, products } from '../src/game/game'
 import type { Audio } from '../src/engine/audio'
 import type { Input } from '../src/engine/input'
 import type { Renderer } from '../src/engine/renderer'
@@ -19,6 +19,8 @@ type TestGameState = {
   shopperWithinReach: (position: THREE.Vector3, target: THREE.Vector3) => boolean
   getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined
   shopperRouteReaches: (route: THREE.Vector3[], start: THREE.Vector3, target: THREE.Vector3) => boolean
+  findShopperPath: (start: THREE.Vector3, target: THREE.Vector3) => THREE.Vector3[]
+  findShopperRouteVia: (start: THREE.Vector3, via: THREE.Vector3, goal: THREE.Vector3) => THREE.Vector3[] | undefined
   chooseShopperVelocity: (...args: any[]) => THREE.Vector3
   repathAroundFixture: (shopper: any) => boolean
   recoverShopperPath: (shopper: any) => boolean
@@ -34,6 +36,16 @@ function createGame(): Game {
   const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
   game.start()
   return game
+}
+
+function withTestInventory(minimumQuantity: number, run: () => void): void {
+  const originalQuantities = products.map(product => product.qty)
+  products.forEach(product => { product.qty = Math.max(product.qty, minimumQuantity) })
+  try {
+    run()
+  } finally {
+    products.forEach((product, index) => { product.qty = originalQuantities[index] })
+  }
 }
 
 describe('shopper queue geometry and navigation', () => {
@@ -116,6 +128,27 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.root.position.toArray()).toEqual(start.toArray())
   })
 
+  it('joins a recovery route at the real endpoint instead of leaving a gap at its detour', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    const start = new THREE.Vector3(0, 0, 0)
+    const detour = new THREE.Vector3(5, 0, 0)
+    const firstLegEnd = detour.clone().add(new THREE.Vector3(0.5, 0, 0))
+    const goal = new THREE.Vector3(10, 0, 0)
+    const pathStarts: THREE.Vector3[] = []
+    state.findShopperPath = (from, target) => {
+      pathStarts.push(from.clone())
+      return [target.distanceTo(detour) < 0.001 ? firstLegEnd.clone() : goal.clone()]
+    }
+    state.shopperRouteReaches = () => true
+
+    const route = state.findShopperRouteVia(start, detour, goal)
+
+    expect(pathStarts).toHaveLength(2)
+    expect(pathStarts[1].toArray()).toEqual(firstLegEnd.toArray())
+    expect(route?.map(point => point.toArray())).toEqual([firstLegEnd.toArray(), goal.toArray()])
+  })
+
   it('removes a leaving shopper who is inside the exit zone even if their path index is stale', () => {
     const game = createGame()
     const state = game as unknown as TestGameState
@@ -188,6 +221,39 @@ describe('shopper queue geometry and navigation', () => {
     expect(state.served).toBe(1)
     expect(state.shoppers).not.toContain(shopper)
     expect(shopper.root.parent).toBeNull()
+  })
+
+  it('keeps a crowd moving through shopping and cashier checkout instead of stranding customers', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      state.cashierSeconds = 3600
+      state.staff = 1
+      for (let index = 0; index < 7; index++) state.spawnShopper()
+      const crowd = [...state.shoppers]
+      expect(crowd).toHaveLength(7)
+      crowd.forEach(shopper => {
+        shopper.profile.personality = 'regular'
+        shopper.profile.returnChance = 0
+      })
+      const observedPhases = new Map(crowd.map(shopper => [shopper, new Set([shopper.phase])]))
+      const initialServed = state.served
+
+      for (let frame = 0; frame < 7200 && crowd.some(shopper => state.shoppers.includes(shopper)); frame++) {
+        state.updateShoppers(0.05)
+        for (const shopper of crowd) observedPhases.get(shopper)!.add(shopper.phase)
+      }
+
+      expect(state.served - initialServed).toBe(crowd.length)
+      for (const shopper of crowd) {
+        expect(observedPhases.get(shopper)?.has('shop')).toBe(true)
+        expect(observedPhases.get(shopper)?.has('queue')).toBe(true)
+        expect(observedPhases.get(shopper)?.has('leave')).toBe(true)
+        expect(shopper.scanned).toBe(shopper.items.length)
+        expect(state.shoppers).not.toContain(shopper)
+        expect(shopper.root.parent).toBeNull()
+      }
+    })
   })
 
   it('reports shopper movement and recovery diagnostics through debugShoppers()', () => {
