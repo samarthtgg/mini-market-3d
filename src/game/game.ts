@@ -104,7 +104,7 @@ export class Game {
   if(this.input.consume('rotate'))this.rotateFixture()
   if(this.input.consume('fridge'))this.toggleFridge()
   const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper()}
-  this.updateShoppers(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publish()
+  this.updateShoppers(dt);this.updateUnattendedCheckout(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publish()
  }
  render(_alpha:number,dt:number):void{
   this.t+=dt
@@ -467,6 +467,22 @@ export class Game {
   const direct=this.findShopperPath(start,goal)
   if(this.shopperRouteReaches(direct,start,goal)){c.path=direct;c.pathIndex=0;c.lastGoalDistance=Infinity;return true}
   return false
+ }
+ private updateUnattendedCheckout(dt:number):void{
+  if(this.cashierSeconds>0)return
+  for(const c of [...this.shoppers]){
+   if(c.phase!=='queue'||c.checkoutStage)continue
+   if(!this.shopperWithinReach(c.root.position,c.target)){if(c.timer<900)c.timer=4;continue}
+   if(c.timer>=900)c.timer=4
+   c.timer-=dt
+   if(c.timer>0)continue
+   const remaining=c.items.length-c.scanned
+   for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c)
+   for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price}}
+   c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++
+   if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null
+   this.refreshQueuePositions();this.audio.play('win');this.toast('A customer completed self-checkout and left.')
+  }
  }
  private rescueStalledShopper(c:Shopper):void{
   c.recoveryFailures=0;c.blockedTimer=0;c.progressTimer=0

@@ -10,6 +10,7 @@ type TestGameState = {
   shoppers: any[]
   cashierSeconds: number
   staff: number
+  shopOpen: boolean
   served: number
   spawnShopper: () => void
   refreshQueuePositions: () => void
@@ -199,6 +200,58 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.root.parent).toBeNull()
   })
 
+  it('lets a shopper without a hired cashier self-check out and leave in the real game loop', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      state.spawnShopper()
+      state.shopOpen = false
+      const shopper = state.shoppers[0]
+      shopper.profile.personality = 'regular'
+      shopper.profile.returnChance = 0
+      const phases = new Set([shopper.phase])
+
+      for (let frame = 0; frame < 2400 && state.shoppers.includes(shopper); frame++) {
+        game.step(0.05)
+        phases.add(shopper.phase)
+      }
+
+      expect(phases.has('shop')).toBe(true)
+      expect(phases.has('queue')).toBe(true)
+      expect(phases.has('leave')).toBe(true)
+      expect(shopper.items.length).toBeGreaterThan(0)
+      expect(shopper.scanned).toBe(shopper.items.length)
+      expect(state.cashierSeconds).toBe(0)
+      expect(state.served).toBe(1)
+      expect(state.shoppers).not.toContain(shopper)
+      expect(shopper.root.parent).toBeNull()
+    })
+  })
+
+  it('preserves player checkout when the shopper is served before the self-checkout timer expires', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      state.spawnShopper()
+      state.shopOpen = false
+      const shopper = state.shoppers[0]
+      shopper.profile.personality = 'regular'
+      shopper.profile.returnChance = 0
+
+      for (let frame = 0; frame < 2400 && !(shopper.phase === 'queue' && state.shopperWithinReach(shopper.root.position, shopper.target)); frame++) game.step(0.05)
+      expect(shopper.phase).toBe('queue')
+      expect(state.shopperWithinReach(shopper.root.position, shopper.target)).toBe(true)
+      for (let frame = 0; frame < 10; frame++) game.step(0.05)
+      while (shopper.scanned < shopper.items.length) state.scan(shopper)
+      expect(shopper.checkoutStage).toBe('payment')
+
+      game.submitPayment(shopper.paymentTotal)
+
+      expect(shopper.phase).toBe('leave')
+      expect(state.served).toBe(1)
+    })
+  })
+
   it('lets an active cashier serve a shopper and complete the exit walk', () => {
     const game = createGame()
     const state = game as unknown as TestGameState
@@ -249,6 +302,38 @@ describe('shopper queue geometry and navigation', () => {
         expect(observedPhases.get(shopper)?.has('shop')).toBe(true)
         expect(observedPhases.get(shopper)?.has('queue')).toBe(true)
         expect(observedPhases.get(shopper)?.has('leave')).toBe(true)
+        expect(shopper.scanned).toBe(shopper.items.length)
+        expect(state.shoppers).not.toContain(shopper)
+        expect(shopper.root.parent).toBeNull()
+      }
+    })
+  })
+
+  it('moves a seven-shopper crowd through unattended checkout and out of the store in the real game loop', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      for (let index = 0; index < 7; index++) state.spawnShopper()
+      state.shopOpen = false
+      const crowd = [...state.shoppers]
+      expect(crowd).toHaveLength(7)
+      crowd.forEach(shopper => {
+        shopper.profile.personality = 'regular'
+        shopper.profile.returnChance = 0
+      })
+      const observedPhases = new Map(crowd.map(shopper => [shopper, new Set([shopper.phase])]))
+
+      for (let frame = 0; frame < 7200 && crowd.some(shopper => state.shoppers.includes(shopper)); frame++) {
+        game.step(0.05)
+        for (const shopper of crowd) observedPhases.get(shopper)!.add(shopper.phase)
+      }
+
+      expect(state.served).toBe(crowd.length)
+      for (const shopper of crowd) {
+        expect(observedPhases.get(shopper)?.has('shop')).toBe(true)
+        expect(observedPhases.get(shopper)?.has('queue')).toBe(true)
+        expect(observedPhases.get(shopper)?.has('leave')).toBe(true)
+        expect(shopper.items.length).toBeGreaterThan(0)
         expect(shopper.scanned).toBe(shopper.items.length)
         expect(state.shoppers).not.toContain(shopper)
         expect(shopper.root.parent).toBeNull()
