@@ -485,12 +485,12 @@ export class Game {
   }
  }
  private updateShopperBrowsePacing(dt:number):void{
-  // Pre-decrement before the normal update so each pickup is processed once; repeated picks at one fixture skip dwell.
+  // Pre-decrement before the normal update, which removes one more dt, so shelf dwell stays brief; repeated picks at one fixture skip dwell.
   for(const c of [...this.shoppers]){
    if(c.phase!=='shop'||!this.shopperWithinReach(c.root.position,c.target))continue
    const current=c.shoppingPlan[c.shoppingIndex],previous=c.shoppingPlan[c.shoppingIndex-1]
    if(previous&&current?.fixture===previous.fixture)c.timer=0
-   else c.timer-=dt*2
+   else c.timer-=dt*5
   }
  }
  private rescueStalledShopper(c:Shopper):void{
@@ -514,7 +514,7 @@ export class Game {
   if(desiredVelocity.lengthSq()>.001){
    const displacement=desiredVelocity.clone().multiplyScalar(dt)
    const alignment=desiredVelocity.clone().normalize().dot(v.clone().normalize())
-   const arrivalRadius=c.pathIndex<c.path.length-1?.24:.14
+   const arrivalRadius=c.pathIndex<c.path.length-1?.12:.14
    if(v.length()>arrivalRadius){
     const maxForwardStep=Math.max(0,v.length()-arrivalRadius),forwardStep=displacement.dot(v.clone().normalize())
     if(forwardStep>maxForwardStep)displacement.addScaledVector(v.clone().normalize(),maxForwardStep-forwardStep)

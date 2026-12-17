@@ -239,6 +239,59 @@ describe('shopper queue geometry and navigation', () => {
     })
   })
 
+  it('completes full trips with default shopper profiles and no long off-target freezes', () => {
+    withTestInventory(100, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      for (let index = 0; index < 10; index++) state.spawnShopper()
+      state.shopOpen = false
+      const crowd = [...state.shoppers]
+      const crossingTimes = new Map(crowd.map(shopper => [shopper, null as number | null]))
+      const pauses = new Map(crowd.map(shopper => [shopper, { current: 0, max: 0, snapshot: '' }]))
+      const browsePauses = new Map(crowd.map(shopper => [shopper, { current: 0, max: 0, shoppingIndex: -1, snapshot: '' }]))
+
+      for (let frame = 1; frame <= 12000 && crowd.some(shopper => state.shoppers.includes(shopper)); frame++) {
+        game.step(0.05)
+        const diagnostics = new Map(game.debugShoppers().map(item => [item.aiOrder, item]))
+        for (const shopper of crowd) {
+          const debug = diagnostics.get(shopper.aiOrder)
+          if (!debug) continue
+          if (crossingTimes.get(shopper) === null && shopper.root.position.z < 13.25) crossingTimes.set(shopper, frame * 0.05)
+          const pause = pauses.get(shopper)!
+          if (!debug.withinReach && debug.speed < 0.05) {
+            pause.current++
+            if (pause.current > pause.max) {
+              pause.max = pause.current
+              const waypoint = shopper.path[shopper.pathIndex]
+              pause.snapshot = JSON.stringify({ phase:debug.phase, position:[debug.x,debug.z], target:debug.target, targetDistance:debug.targetDistance, pathLength:debug.pathLength, pathIndex:debug.pathIndex, waypoint:waypoint?.toArray(), waypointDistance:waypoint?.distanceTo(shopper.root.position), blockedTimer:debug.blockedTimer, progressTimer:debug.progressTimer, recoveryFailures:debug.recoveryFailures, repathCooldown:debug.repathCooldown, personality:shopper.profile.personality })
+            }
+          } else pause.current = 0
+          const browsePause = browsePauses.get(shopper)!
+          if (browsePause.shoppingIndex !== debug.shoppingIndex) {
+            browsePause.shoppingIndex = debug.shoppingIndex
+            browsePause.current = 0
+          }
+          if (debug.phase === 'shop' && debug.withinReach && debug.speed < 0.05) {
+            browsePause.current++
+            if (browsePause.current > browsePause.max) {
+              browsePause.max = browsePause.current
+              browsePause.snapshot = JSON.stringify({ personality:shopper.profile.personality, browseSeconds:shopper.profile.browseSeconds, shoppingIndex:debug.shoppingIndex, browseTimer:debug.browseTimer, position:[debug.x,debug.z], target:debug.target, targetDistance:debug.targetDistance })
+            }
+          } else browsePause.current = 0
+        }
+      }
+
+      for (const shopper of crowd) {
+        expect(crossingTimes.get(shopper), `shopper ${shopper.aiOrder} should cross the entrance`).not.toBeNull()
+        expect(crossingTimes.get(shopper)!).toBeLessThanOrEqual(3)
+        expect(pauses.get(shopper)!.max, `shopper ${shopper.aiOrder} had a navigation freeze: ${pauses.get(shopper)!.snapshot}`).toBeLessThanOrEqual(20)
+        expect(browsePauses.get(shopper)!.max, `shopper ${shopper.aiOrder} lingered at a display: ${browsePauses.get(shopper)!.snapshot}`).toBeLessThanOrEqual(20)
+        expect(state.shoppers).not.toContain(shopper)
+        expect(shopper.root.parent).toBeNull()
+      }
+    })
+  })
+
   it('lets a shopper without a hired cashier self-check out and leave in the real game loop', () => {
     withTestInventory(40, () => {
       const game = createGame()
@@ -475,6 +528,23 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.root.rotation.y).toBe(beforeHeading)
     expect(shopper.arms.every((arm: THREE.Group) => Math.abs(arm.rotation.x) < 1)).toBe(true)
     expect(shopper.legs.every((leg: THREE.Group) => Math.abs(leg.rotation.x) < 1)).toBe(true)
+  })
+
+  it('keeps moving through a route waypoint at the exact arrival radius', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'leave'
+    shopper.root.position.set(1.09, 0, 8.56)
+    shopper.target.set(3.4, 0, 11.15)
+    shopper.path = [new THREE.Vector3(1.12, 0, 8.8), new THREE.Vector3(3.36, 0, 11.04), shopper.target.clone()]
+    shopper.pathIndex = 0
+    shopper.repathCooldown = 1
+
+    state.updateShoppers(0.05)
+
+    expect(shopper.root.position.distanceTo(new THREE.Vector3(1.09, 0, 8.56))).toBeGreaterThan(0.05)
   })
 
   it('keeps a shopper on the trip after a successful recovery and lets them buy from the display', () => {
