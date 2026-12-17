@@ -209,17 +209,34 @@ describe('shopper queue geometry and navigation', () => {
       const shopper = state.shoppers[0]
       shopper.profile.personality = 'regular'
       shopper.profile.returnChance = 0
+      shopper.profile.browseSeconds = 1.8
+      shopper.timer = 1.8
       const phases = new Set([shopper.phase])
+      let displayPause = 0
+      let longestDisplayPause = 0
+      let navigationPause = 0
+      let longestNavigationPause = 0
 
       for (let frame = 0; frame < 2400 && state.shoppers.includes(shopper); frame++) {
         game.step(0.05)
         phases.add(shopper.phase)
+        const debug = game.debugShoppers().find(item => item.aiOrder === shopper.aiOrder)
+        if (shopper.phase === 'shop' && debug?.withinReach && debug.speed < 0.05) {
+          displayPause += 0.05
+          longestDisplayPause = Math.max(longestDisplayPause, displayPause)
+        } else displayPause = 0
+        if (debug && !debug.withinReach && debug.speed < 0.05) {
+          navigationPause += 0.05
+          longestNavigationPause = Math.max(longestNavigationPause, navigationPause)
+        } else navigationPause = 0
       }
 
       expect(phases.has('shop')).toBe(true)
       expect(phases.has('queue')).toBe(true)
       expect(phases.has('leave')).toBe(true)
       expect(shopper.items.length).toBeGreaterThan(0)
+      expect(longestDisplayPause).toBeLessThanOrEqual(0.9)
+      expect(longestNavigationPause).toBeLessThanOrEqual(1)
       expect(shopper.scanned).toBe(shopper.items.length)
       expect(state.cashierSeconds).toBe(0)
       expect(state.served).toBe(1)

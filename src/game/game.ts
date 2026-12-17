@@ -104,7 +104,7 @@ export class Game {
   if(this.input.consume('rotate'))this.rotateFixture()
   if(this.input.consume('fridge'))this.toggleFridge()
   const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper()}
-  this.updateShoppers(dt);this.updateUnattendedCheckout(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publish()
+  this.updateShopperBrowsePacing(dt);this.updateShoppers(dt);this.updateUnattendedCheckout(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publish()
  }
  render(_alpha:number,dt:number):void{
   this.t+=dt
@@ -482,6 +482,15 @@ export class Game {
    c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++
    if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null
    this.refreshQueuePositions();this.audio.play('win');this.toast('A customer completed self-checkout and left.')
+  }
+ }
+ private updateShopperBrowsePacing(dt:number):void{
+  // Pre-decrement before the normal update so each pickup is processed once; repeated picks at one fixture skip dwell.
+  for(const c of [...this.shoppers]){
+   if(c.phase!=='shop'||!this.shopperWithinReach(c.root.position,c.target))continue
+   const current=c.shoppingPlan[c.shoppingIndex],previous=c.shoppingPlan[c.shoppingIndex-1]
+   if(previous&&current?.fixture===previous.fixture)c.timer=0
+   else c.timer-=dt*2
   }
  }
  private rescueStalledShopper(c:Shopper):void{
