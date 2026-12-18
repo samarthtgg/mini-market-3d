@@ -12,6 +12,9 @@ type TestGameState = {
   staff: number
   shopOpen: boolean
   served: number
+  addPlacedFixture: (id: string, x: number, z: number, yaw: number) => any
+  addShelfProducts: (product: any, amount: number, fixture: any) => void
+  setShopperTarget: (shopper: any, x: number, z: number) => void
   spawnShopper: () => void
   refreshQueuePositions: () => void
   updateShoppers: (dt: number) => void
@@ -290,6 +293,65 @@ describe('shopper queue geometry and navigation', () => {
         expect(shopper.root.parent).toBeNull()
       }
     })
+  })
+
+  it('picks a stocked fridge item, reaches checkout, and exits on the real game loop', () => {
+    const originalQuantities = products.map(product => product.qty)
+    products.forEach(product => { product.qty = 0 })
+    const product = products.find(item => item.category === 'Drinks')!
+    product.qty = 20
+
+    try {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      const fridge = state.addPlacedFixture('fridge', 4, -2, 0)
+      state.addShelfProducts(product, 1, fridge)
+      state.spawnShopper()
+      state.shopOpen = false
+      const shopper = state.shoppers[0]
+      shopper.root.position.set(-0.46, 0, 15.2)
+      shopper.profile.walkSpeed = 1.3
+      shopper.profile.returnChance = 0
+      const approach = state.getFixtureApproachPoint(fridge, shopper.root.position)!
+      state.setShopperTarget(shopper, approach.x, approach.z)
+      expect(shopper.shoppingPlan).toEqual([{ id: product.id, fixture: fridge }])
+
+      const phases = new Set([shopper.phase])
+      let itemPickupTime = Infinity
+      let checkoutTime = Infinity
+      let lastDebug: ReturnType<Game['debugShoppers']>[number] | undefined
+      const trace: unknown[] = []
+      for (let frame = 1; frame <= 1200 && state.shoppers.includes(shopper); frame++) {
+        game.step(0.05)
+        phases.add(shopper.phase)
+        lastDebug = game.debugShoppers().find(item => item.aiOrder === shopper.aiOrder) ?? lastDebug
+        if (frame % 20 === 0 && trace.length < 30) trace.push({
+          time: frame * 0.05,
+          phase: shopper.phase,
+          position: [shopper.root.position.x, shopper.root.position.z],
+          target: [shopper.target.x, shopper.target.z],
+          waypoint: shopper.path[shopper.pathIndex]?.toArray(),
+          pathIndex: shopper.pathIndex,
+          timer: shopper.timer,
+          shoppingIndex: shopper.shoppingIndex,
+          items: [...shopper.items],
+          diagnostic: lastDebug,
+        })
+        if (itemPickupTime === Infinity && shopper.items.includes(product.id)) itemPickupTime = frame * 0.05
+        if (checkoutTime === Infinity && shopper.phase === 'queue') checkoutTime = frame * 0.05
+      }
+
+      const failureDetails = JSON.stringify({ profile: shopper.profile, phases: [...phases], lastDebug, trace })
+      expect(itemPickupTime, `shopper should pick the fridge item promptly: ${failureDetails}`).toBeLessThan(25)
+      expect(checkoutTime, 'shopper should reach checkout after shopping').toBeLessThan(30)
+      expect(phases).toContain('queue')
+      expect(phases).toContain('leave')
+      expect(shopper.items).toContain(product.id)
+      expect(state.shoppers).not.toContain(shopper)
+      expect(shopper.root.parent).toBeNull()
+    } finally {
+      products.forEach((item, index) => { item.qty = originalQuantities[index] })
+    }
   })
 
   it('lets a shopper without a hired cashier self-check out and leave in the real game loop', () => {
