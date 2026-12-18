@@ -406,7 +406,7 @@ export class Game {
   const stop=shopper.shoppingPlan[shopper.shoppingIndex]
   if(!stop){this.finishShoppingTrip(shopper);return}
   this.releaseReservation(stop.id)
-  const product=products.find(item=>item.id===stop.id),displayIndex=stop.fixture.displayedProducts.findIndex(item=>item.id===stop.id),priceTooHigh=!!product&&(shopper.profile.personality==='budget'||shopper.profile.personality==='careful')&&product.price>(this.basePrices.get(product.id)??product.price)*1.28
+  const product=products.find(item=>item.id===stop.id),displayIndex=stop.fixture.displayedProducts.findIndex(item=>item.id===stop.id),priceTooHigh=!!product&&(shopper.profile.personality==='budget'||shopper.profile.personality==='careful')&&this.priceTiers.get(product.id)==='very-high'
   if(!product||product.qty<=0||!this.fixtures.includes(stop.fixture)||displayIndex<0||priceTooHigh){
    const alternative=this.findShopperAlternative(shopper,stop)
    if(alternative){shopper.shoppingPlan[shopper.shoppingIndex]=alternative;this.stockReservations.set(alternative.id,(this.stockReservations.get(alternative.id)??0)+1);const approach=this.getFixtureApproachPoint(alternative.fixture,shopper.root.position);if(approach){shopper.timer=shopper.profile.browseSeconds*(.75+Math.random()*.65);this.setShopperTarget(shopper,approach.x,approach.z);this.toast(priceTooHigh?'That price is too high. Comparing a cheaper alternative.':'That shelf was empty. Checking a stocked alternative nearby.');this.publish();return}this.releaseReservation(alternative.id)}

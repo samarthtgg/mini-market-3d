@@ -11,7 +11,10 @@ type TestGameState = {
   cashierSeconds: number
   staff: number
   shopOpen: boolean
+  computerOpen: boolean
   served: number
+  basePrices: Map<string, number>
+  priceTiers: Map<string, string>
   addPlacedFixture: (id: string, x: number, z: number, yaw: number) => any
   addShelfProducts: (product: any, amount: number, fixture: any) => void
   setShopperTarget: (shopper: any, x: number, z: number) => void
@@ -351,6 +354,48 @@ describe('shopper queue geometry and navigation', () => {
       expect(shopper.root.parent).toBeNull()
     } finally {
       products.forEach((item, index) => { item.qty = originalQuantities[index] })
+    }
+  })
+
+  it('lets budget and careful shoppers buy a product priced in the Profit tier', () => {
+    const originalQuantities = products.map(product => product.qty)
+    const product = products.find(item => item.id === 'rice')!
+    const originalPrice = product.price
+    products.forEach(item => { item.qty = 0 })
+    product.qty = 20
+
+    try {
+      for (const personality of ['budget', 'careful'] as const) {
+        const game = createGame()
+        const state = game as unknown as TestGameState
+        state.spawnShopper()
+        state.shopOpen = false
+        const shopper = state.shoppers[0]
+        shopper.profile.personality = personality
+        shopper.profile.returnChance = 0
+        expect(shopper.shoppingPlan.map((stop: { id: string }) => stop.id)).toEqual([product.id])
+
+        const basePrice = state.basePrices.get(product.id)!
+        state.computerOpen = true
+        game.setPriceTier(product.id, 'profit')
+        state.computerOpen = false
+        expect(state.priceTiers.get(product.id)).toBe('profit')
+        expect(product.price).toBe(Math.round(basePrice * 1.3))
+
+        const phases = new Set([shopper.phase])
+        for (let frame = 0; frame < 1600 && state.shoppers.includes(shopper); frame++) {
+          game.step(0.05)
+          phases.add(shopper.phase)
+        }
+
+        expect(shopper.items, `${personality} shopper should buy at the Profit price`).toContain(product.id)
+        expect(phases).toContain('queue')
+        expect(phases).toContain('leave')
+        expect(state.shoppers).not.toContain(shopper)
+      }
+    } finally {
+      products.forEach((item, index) => { item.qty = originalQuantities[index] })
+      product.price = originalPrice
     }
   })
 
