@@ -68,6 +68,7 @@ async function boot(): Promise<void> {
   let loop: GameLoop | undefined
   let snap: Snapshot | undefined
   let computerWasOpen = false
+  let checkoutWasVisible = false
   let catalogCategory = 'All'
   let catalogQuery = ''
   const pricingTiers = ['loss', 'maintain', 'profit', 'very-high'] as const
@@ -130,17 +131,32 @@ async function boot(): Promise<void> {
     cashierRent.querySelector('b')!.textContent = cashierActive ? 'ACTIVE' : '₹600'
     root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
-    root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.paid - state.checkout.total}` : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
+    root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
     const checkoutPanel = root.querySelector<HTMLElement>('#checkoutPanel')!
     if (!state.checkout || state.checkout.stage === 'scanning') {
       checkoutPanel.classList.add('hidden')
       checkoutPanel.innerHTML = ''
+    } else if (state.checkout.stage === 'payment') {
+      checkoutPanel.classList.remove('hidden')
+      const isCash = state.checkout.method === 'cash'
+      checkoutPanel.innerHTML = `<strong>CHECKOUT · ${isCash ? 'CASH' : 'CARD'} · ₹${state.checkout.total.toFixed(2)}</strong><div class="checkout-receipt"><span>Scan status</span><b>All barcodes scanned</b><span>Amount due</span><b>₹${state.checkout.total.toFixed(2)}</b></div><div class="checkout-offer"><small>Customer ${isCash ? 'offers' : 'presents'}</small><b>${isCash ? `₹${state.checkout.cashTendered.toFixed(2)}` : 'BANK CARD'}</b></div><button type="button" data-act="takePayment">${isCash ? 'TAKE CASH' : 'TAKE CARD'}</button><small>Accept the customer's ${isCash ? 'cash to prepare change' : 'card to activate the POS terminal'}.</small>`
     } else if (state.checkout.stage === 'change') {
       checkoutPanel.classList.remove('hidden')
-      checkoutPanel.innerHTML = `<strong>CHANGE DUE · ₹${(state.checkout.paid - state.checkout.total).toFixed(2)}</strong><small>Hand the customer their change, then confirm.</small><button type="button" data-act="submitPayment" data-payment-confirm="change">GIVE CHANGE</button>`
+      const remaining = Math.max(0, state.checkout.changeDue - state.checkout.changeGiven)
+      const exact = Math.abs(remaining) < .005
+      const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
+      checkoutPanel.innerHTML = `<strong>MAKE EXACT CHANGE · ₹${state.checkout.changeDue.toFixed(2)}</strong><div class="checkout-money"><span>Cash received</span><b>₹${state.checkout.paid.toFixed(2)}</b></div><div class="change-total"><span>Selected change</span><b>₹${state.checkout.changeGiven.toFixed(2)}</b><small>${exact ? 'Exact amount ready' : `₹${remaining.toFixed(2)} left to give`}</small></div><div class="denomination-grid" aria-label="Select change denomination">${denominations.map(value => `<button type="button" data-act="addChange" data-denomination="${value}" ${value > remaining + .005 ? 'disabled' : ''}>₹${value}</button>`).join('')}</div><div class="change-actions"><button type="button" class="secondary" data-act="undoChange" ${state.checkout.changeGiven <= 0 ? 'disabled' : ''}>UNDO LAST NOTE</button><button type="button" data-act="submitPayment" data-payment-confirm="change" ${exact ? '' : 'disabled'}>CONFIRM CHANGE</button></div>`
     } else {
       checkoutPanel.classList.remove('hidden')
-      checkoutPanel.innerHTML = `<strong>${state.checkout.method.toUpperCase()} PAYMENT · ₹${state.checkout.total.toFixed(2)}</strong><label for="paymentAmount">Amount received</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" aria-label="Payment amount"><button type="button" data-act="submitPayment">CONFIRM PAYMENT</button><small>Enter the exact amount or more. Decimals such as 61.75 are accepted.</small>`
+      const keys = ['1','2','3','4','5','6','7','8','9','clear','0','.']
+      checkoutPanel.innerHTML = `<strong>POS CARD READER · EXACT TOTAL ₹${state.checkout.total.toFixed(2)}</strong><div class="pos-terminal"><small>ENTER SALE AMOUNT</small><b>₹${state.checkout.cardEntry || '0.00'}</b></div><label for="paymentAmount">Amount on terminal</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" value="${escapeHTML(state.checkout.cardEntry)}" aria-label="Card payment amount"><div class="pos-keypad" aria-label="POS numeric keypad">${keys.map(key => `<button type="button" data-act="cardKey" data-key="${key}">${key === 'clear' ? 'CLR' : key}</button>`).join('')}<button type="button" data-act="cardKey" data-key="backspace" aria-label="Backspace">⌫</button></div><button type="button" data-act="submitPayment" data-payment-confirm="card">ENTER · CHARGE ₹${state.checkout.total.toFixed(2)}</button><small>Type the exact sale total, then press ENTER. The card is charged only at the total shown.</small>`
+    }
+    const checkoutVisible = !checkoutPanel.classList.contains('hidden')
+    root.querySelector<HTMLElement>('.controls')!.classList.toggle('checkout-active', checkoutVisible)
+    if (checkoutVisible !== checkoutWasVisible) {
+      checkoutWasVisible = checkoutVisible
+      if (checkoutVisible) input.unlockPointer()
+      else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
     }
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
       const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
@@ -228,11 +244,22 @@ async function boot(): Promise<void> {
       case 'title': input.unlockPointer(); openTitle(); break
       case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
       case 'settingsClose': root.querySelector('.settings')!.classList.add('hidden'); break
+      case 'takePayment': game?.takeCustomerPayment(); break
+      case 'addChange': game?.addChangeDenomination(Number(button.dataset.denomination)); break
+      case 'undoChange': game?.undoChangeDenomination(); break
+      case 'cardKey': {
+        const field = root.querySelector<HTMLInputElement>('#paymentAmount')
+        if (!field) break
+        const key = button.dataset.key ?? ''
+        field.value = key === 'clear' ? '' : key === 'backspace' ? field.value.slice(0, -1) : normalizePaymentInput(field.value + key)
+        game?.setCardEntry(field.value)
+        break
+      }
       case 'submitPayment': {
         if (button.dataset.paymentConfirm === 'change') { game?.submitPayment(undefined); break }
         const field = root.querySelector<HTMLInputElement>('#paymentAmount')
         const amount = field ? parsePaymentAmount(field.value) : null
-        if (amount === null) { toast('Enter a valid payment amount, for example 61.75.'); field?.focus(); break }
+        if (amount === null) { toast('Enter the exact amount shown on the POS terminal.'); field?.focus(); break }
         game?.submitPayment(amount)
         break
       }
@@ -240,7 +267,7 @@ async function boot(): Promise<void> {
   })
   root.addEventListener('input', event => {
     const element = event.target as HTMLInputElement
-    if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); return }
+    if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); game?.setCardEntry(element.value, false); const display = root.querySelector<HTMLElement>('.pos-terminal b'); if (display) display.textContent = `₹${element.value || '0.00'}`; return }
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
     if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
     if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }

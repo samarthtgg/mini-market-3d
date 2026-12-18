@@ -10,6 +10,7 @@ type TestGameState = {
   shoppers: any[]
   cashierSeconds: number
   staff: number
+  activeCustomer: any
   shopOpen: boolean
   computerOpen: boolean
   served: number
@@ -192,6 +193,9 @@ describe('shopper queue geometry and navigation', () => {
     while (shopper.scanned < shopper.items.length) state.scan(shopper)
     expect(shopper.checkoutStage).toBe('payment')
     const checkoutPosition = shopper.root.position.clone()
+    shopper.paymentMethod = 'card'
+    game.takeCustomerPayment()
+    expect(shopper.checkoutStage).toBe('card-reader')
     game.submitPayment(shopper.paymentTotal)
     expect(shopper.phase).toBe('leave')
     expect(shopper.root.position.toArray()).toEqual(checkoutPosition.toArray())
@@ -204,6 +208,70 @@ describe('shopper queue geometry and navigation', () => {
     expect(walkedTowardExit).toBe(true)
     expect(state.shoppers).not.toContain(shopper)
     expect(shopper.root.parent).toBeNull()
+  })
+
+  it('accepts cash, builds exact change from denominations, then completes the sale', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'queue'
+    shopper.items = [products[0].id]
+    shopper.scanned = 0
+    state.activeCustomer = shopper
+    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+
+    const total = shopper.paymentTotal as number
+    const beforeCash = game.getStats().cash
+    shopper.paymentMethod = 'cash'
+    shopper.cashTendered = Math.ceil((total + .01) / 50) * 50
+    game.takeCustomerPayment()
+    expect(shopper.checkoutStage).toBe('change')
+    const due = shopper.cashTendered - total
+    expect(due).toBeGreaterThan(0)
+
+    game.addChangeDenomination(500)
+    expect(shopper.changeGiven).toBe(0)
+    game.submitPayment(undefined)
+    expect(shopper.phase).toBe('queue')
+
+    let remaining = due
+    for (const denomination of [500, 200, 100, 50, 20, 10, 5, 2, 1]) {
+      while (remaining >= denomination) {
+        game.addChangeDenomination(denomination)
+        remaining -= denomination
+      }
+    }
+    expect(shopper.changeGiven).toBe(due)
+    game.submitPayment(undefined)
+    expect(shopper.phase).toBe('leave')
+    expect(game.getStats().cash).toBeCloseTo(beforeCash + total)
+    expect(game.getStats().revenue).toBeCloseTo(total)
+  })
+
+  it('takes a card, requires the exact total on the POS keypad, and settles the card sale', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'queue'
+    shopper.items = [products[0].id]
+    shopper.scanned = 0
+    state.activeCustomer = shopper
+    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+
+    shopper.paymentMethod = 'card'
+    game.takeCustomerPayment()
+    expect(shopper.checkoutStage).toBe('card-reader')
+    const total = shopper.paymentTotal as number
+    game.setCardEntry((total + 1).toFixed(2))
+    expect(game.getStats().checkout?.cardEntry).toBe((total + 1).toFixed(2))
+    game.submitPayment(total + 1)
+    expect(shopper.phase).toBe('queue')
+    game.setCardEntry(total.toFixed(2))
+    game.submitPayment(total)
+    expect(shopper.phase).toBe('leave')
+    expect(game.getStats().revenue).toBeCloseTo(total)
   })
 
   it('moves a crowd through the entrance without long navigation pauses', () => {
@@ -461,6 +529,8 @@ describe('shopper queue geometry and navigation', () => {
       while (shopper.scanned < shopper.items.length) state.scan(shopper)
       expect(shopper.checkoutStage).toBe('payment')
 
+      shopper.paymentMethod = 'card'
+      game.takeCustomerPayment()
       game.submitPayment(shopper.paymentTotal)
 
       expect(shopper.phase).toBe('leave')

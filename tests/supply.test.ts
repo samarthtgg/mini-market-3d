@@ -314,6 +314,8 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
     while (shopper.scanned < shopper.items.length) state.scan(shopper)
     const total = shopper.items.reduce((sum: number, id: string) => sum + products.find(product => product.id === id)!.price, 0)
+    shopper.paymentMethod = 'card'
+    game.takeCustomerPayment()
     game.submitPayment(total)
     expect(shopper.phase).toBe('leave')
     expect(shopper.root.userData.hasShoppingBag).toBe(true)
