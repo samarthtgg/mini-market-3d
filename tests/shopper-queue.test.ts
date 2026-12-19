@@ -25,7 +25,7 @@ type TestGameState = {
   scan: (shopper: any) => void
   sendShopperToExit: (shopper: any) => void
   shopperWithinReach: (position: THREE.Vector3, target: THREE.Vector3) => boolean
-  getFixtureApproachPoint: (fixture: any, from: THREE.Vector3) => THREE.Vector3 | undefined
+  getFixtureApproachPoint: (fixture: any, from: THREE.Vector3, requester?: any) => THREE.Vector3 | undefined
   shopperRouteReaches: (route: THREE.Vector3[], start: THREE.Vector3, target: THREE.Vector3) => boolean
   findShopperPath: (start: THREE.Vector3, target: THREE.Vector3) => THREE.Vector3[]
   findShopperRouteVia: (start: THREE.Vector3, via: THREE.Vector3, goal: THREE.Vector3) => THREE.Vector3[] | undefined
@@ -134,6 +134,7 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.phase).toBe('queue')
     expect(shopper.basketProducts).toContain(basketItem)
     expect(shopper.root.position.toArray()).toEqual(start.toArray())
+    expect(shopper.recoveryFailures).toBe(0)
   })
 
   it('joins a recovery route at the real endpoint instead of leaving a gap at its detour', () => {
@@ -794,6 +795,7 @@ describe('shopper queue geometry and navigation', () => {
     const shopper = state.shoppers[0]
     shopper.phase = 'shop'
     shopper.target.copy(shopper.root.position).add(new THREE.Vector3(0.73, 0, 0))
+    const blockedTarget = shopper.target.clone()
     shopper.path = []
     shopper.pathIndex = 0
     shopper.progressTimer = 1.5
@@ -801,7 +803,71 @@ describe('shopper queue geometry and navigation', () => {
     state.recoverShopperPath = () => false
     state.repathAroundFixture = () => false
     for (let frame = 0; frame < 80 && shopper.phase !== 'leave'; frame++) state.updateShoppers(0.1)
-    expect(shopper.phase).toBe('leave')
+    expect(state.shoppers).toContain(shopper)
+    expect(shopper.target.distanceTo(blockedTarget)).toBeGreaterThan(0.2)
+    expect(shopper.phase).toBe('shop')
+  })
+
+  it('assigns different reachable service points when shoppers choose the same fixture', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    const fixture = { id: 'shelf', x: 7, z: 0, yaw: 0 }
+    const from = new THREE.Vector3(7, 0, 4)
+    const first = state.getFixtureApproachPoint(fixture, from)
+    expect(first).toBeDefined()
+    state.shoppers.push({
+      phase: 'shop', shoppingPlan: [{ id: 'rice', fixture }], shoppingIndex: 0,
+      root: { position: first!.clone() }, target: first!.clone(),
+    })
+
+    const second = state.getFixtureApproachPoint(fixture, from)
+    expect(second).toBeDefined()
+    expect(second!.distanceTo(first!)).toBeGreaterThan(0.25)
+  })
+
+  it('steers to the side of a shopper directly ahead instead of stopping', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    const moving = {
+      root: { position: new THREE.Vector3(0, 0, 0) },
+      velocity: new THREE.Vector3(), avoidanceSide: 1,
+    }
+    const blocker = {
+      root: { position: new THREE.Vector3(0, 0, 0.5) },
+      velocity: new THREE.Vector3(),
+    }
+    state.shoppers.push(moving, blocker)
+
+    const velocity = state.chooseShopperVelocity(moving, new THREE.Vector3(0, 0, 1), 1.5, 0.1)
+    expect(velocity.length()).toBeCloseTo(1.5, 5)
+    expect(velocity.x).toBeGreaterThan(0.1)
+    expect(velocity.z).toBeGreaterThan(0)
+  })
+
+  it('replans a blocked shopping stop to another reachable stocked product', () => {
+    withTestInventory(40, () => {
+      const game = createGame()
+      const state = game as unknown as TestGameState
+      state.spawnShopper()
+      const shopper = state.shoppers[0]
+      state.stockReservations.clear()
+      const rice = products.find(product => product.id === 'rice')!
+      const alternateFixture = state.addPlacedFixture('shelf', 9, -2, 0)
+      state.addShelfProducts(rice, 1, alternateFixture)
+      const blockedFixture = { id: 'shelf', x: -99, z: -99, yaw: 0 }
+      shopper.phase = 'shop'
+      shopper.shoppingPlan = [{ id: 'missing-product', fixture: blockedFixture }]
+      shopper.shoppingIndex = 0
+      shopper.recoveryFailures = 2
+      shopper.path = []
+
+      state.updateShoppers(0.1)
+
+      expect(shopper.shoppingPlan[0].id).toBe('rice')
+      expect(shopper.shoppingPlan[0].fixture).toBe(alternateFixture)
+      expect(shopper.recoveryFailures).toBe(0)
+      expect(shopper.phase).toBe('shop')
+    })
   })
 
   it('approaches grocery, fridge, and produce fixtures from their service face, including rotated fixtures', () => {
