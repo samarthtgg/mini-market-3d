@@ -1,5 +1,7 @@
 import type { StockItem } from './game'
 
+export const ITEMS_PER_CARTON=6
+
 /** Shared supermarket assortment. New stock starts at zero and is ordered at the supplier terminal. */
 export const productCatalog: StockItem[] = [
   { id: 'rice', name: 'Basmati Rice', category: 'Grocery', price: 120, cost: 72, qty: 4, max: 18, color: '#c7904b', form: 'bag', unit: '1 kg' },

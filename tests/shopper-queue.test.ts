@@ -766,6 +766,32 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.items.length).toBeGreaterThan(0)
   })
 
+  it('counts a stationary shopper stall exactly once per frame without moving or teleporting the shopper', () => {
+    const game = createGame()
+    const state = game as unknown as TestGameState
+    state.spawnShopper()
+    const shopper = state.shoppers[0]
+    shopper.phase = 'leave'
+    shopper.root.position.set(0, 0, 0)
+    shopper.target.set(0, 0, 8)
+    shopper.path = [shopper.target.clone()]
+    shopper.pathIndex = 0
+    shopper.repathCooldown = 10
+    shopper.progressTimer = 0
+    shopper.blockedTimer = 0
+    shopper.lastGoalDistance = shopper.target.distanceTo(shopper.root.position)
+    state.chooseShopperVelocity = () => new THREE.Vector3()
+    const start = shopper.root.position.clone()
+
+    state.updateShoppers(0.1)
+    expect(shopper.progressTimer).toBeCloseTo(0.1, 6)
+    expect(shopper.blockedTimer).toBeCloseTo(0.1, 6)
+    state.updateShoppers(0.1)
+    expect(shopper.progressTimer).toBeCloseTo(0.2, 6)
+    expect(shopper.blockedTimer).toBeCloseTo(0.2, 6)
+    expect(shopper.root.position.toArray()).toEqual(start.toArray())
+  })
+
   it('accumulates failures when replanning repeatedly returns a route but the shopper cannot move', () => {
     const game = createGame()
     const state = game as unknown as TestGameState

@@ -4,6 +4,7 @@ import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
+import { ITEMS_PER_CARTON } from './game/catalog'
 import { TouchControls } from './ui/touch'
 import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
 
@@ -88,17 +89,20 @@ async function boot(): Promise<void> {
     const rows = root.querySelector<HTMLElement>('#supplierRows')!
     if (!filtered.length) { rows.innerHTML = '<div class="catalog-empty">No matching products. Try another name or category.</div>'; return }
     rows.innerHTML = filtered.map(product => {
-      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
-      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
-      const amount = Math.min(Math.max(0, product.max - product.qty - pending - carried), Math.floor(state.cash / product.cost))
+      const pendingUnits = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
+      const incomingUnits = pendingUnits + carriedUnits
+      const incomingCartons = state.deliveries.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + state.dropped.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + (state.carrying?.id === product.id && state.carrying.qty > 0 ? 1 : 0)
+      const capacityUnits = Math.max(0, product.max - product.qty - incomingUnits)
+      const cartonCost = product.cost * ITEMS_PER_CARTON
+      const amount = Math.floor(Math.min(capacityUnits, Math.floor(state.cash / product.cost)) / ITEMS_PER_CARTON)
       const requiredFixture = product.category === 'Chilled' || product.category === 'Drinks' ? 'fridge' : product.category === 'Produce' ? 'produce' : product.category === 'Accessories' ? 'hatstand' : null
       const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
       const disabled = amount === 0 || !!missingFixture
-      const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : requiredFixture === 'produce' ? 'a produce stand' : 'a hatstand'}` : amount ? `Order ${amount} · ₹${amount * product.cost}` : 'Stock full / low cash'
+      const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : requiredFixture === 'produce' ? 'a produce stand' : 'a hatstand'}` : amount ? `Order ${amount} carton${amount === 1 ? '' : 's'} · ₹${amount * cartonCost}` : capacityUnits < ITEMS_PER_CARTON ? 'No room for a full carton' : `One carton costs ₹${cartonCost}`
       const shape = product.form ?? 'box'
       const initials = product.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
-      const incoming = pending + carried
-      return `<article class="product-card"><div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} displayed · ${incoming} in carton/delivery · ${product.qty + incoming}/${product.max} total</span></div><h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p><div class="product-prices"><span>Supplier<strong>₹${product.cost}</strong></span><span>Retail<strong>₹${product.price}</strong></span></div><label style="display:block;margin:.6rem 0 .3rem;font-size:.8rem">Order quantity<input data-order-qty="${escapeHTML(product.id)}" type="number" inputmode="numeric" min="1" max="${amount}" value="${amount}" ${amount ? '' : 'disabled'} aria-label="Order quantity for ${escapeHTML(product.name)}" style="display:block;width:100%;box-sizing:border-box;margin-top:.25rem;padding:.55rem"></label><button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" data-cost="${product.cost}" data-max="${amount}" data-fixture-blocked="${missingFixture ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${action}</button><small class="incoming-note">${incoming ? `${product.qty} displayed + ${incoming} incoming/carried = ${product.qty + incoming} total` : missingFixture ? 'Requires matching display fixture' : 'Ready for next delivery'}</small></article>`
+      return `<article class="product-card"><div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} displayed · ${incomingCartons} carton${incomingCartons === 1 ? '' : 's'} (${incomingUnits} items) incoming · ${product.qty + incomingUnits}/${product.max} total</span></div><h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p><div class="product-prices"><span>Supplier unit / carton<strong>₹${product.cost} / ₹${cartonCost}</strong></span><span>Retail per item<strong>₹${product.price}</strong></span></div><label style="display:block;margin:.6rem 0 .3rem;font-size:.8rem">Cartons to order<input data-order-cartons="${escapeHTML(product.id)}" type="number" inputmode="numeric" min="1" max="${amount}" value="${amount}" ${amount ? '' : 'disabled'} aria-label="Cartons to order for ${escapeHTML(product.name)}" style="display:block;width:100%;box-sizing:border-box;margin-top:.25rem;padding:.55rem"></label><small>1 carton = ${ITEMS_PER_CARTON} items · ₹${cartonCost} per carton</small><button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" data-carton-cost="${cartonCost}" data-max="${amount}" data-fixture-blocked="${missingFixture ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${action}</button><small class="incoming-note">${incomingCartons ? `${incomingCartons} carton${incomingCartons === 1 ? '' : 's'} holding ${incomingUnits} items; ${product.qty} displayed, ${product.qty + incomingUnits} total` : missingFixture ? 'Requires matching display fixture' : 'Ready for next delivery'}</small></article>`
     }).join('')
   }
 
@@ -165,10 +169,11 @@ async function boot(): Promise<void> {
       else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
     }
     root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
-      const pending = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
-      const carried = state.carrying?.id === product.id ? state.carrying.qty : 0
-      const incoming = pending + carried
-      return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail</small><small>Displayed: ${product.qty}/${product.max} · Carton / delivery: ${incoming} · Total: ${product.qty + incoming}/${product.max}</small></span></div>`
+      const pendingUnits = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
+      const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
+      const incomingUnits = pendingUnits + carriedUnits
+      const incomingCartons = state.deliveries.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + state.dropped.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + (state.carrying?.id === product.id && state.carrying.qty > 0 ? 1 : 0)
+      return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail/item</small><small>Displayed: ${product.qty}/${product.max} items · In cartons: ${incomingCartons} boxes (${incomingUnits} items) · Total: ${product.qty + incomingUnits}/${product.max} items</small></span></div>`
     }).join('')
 
     const computerPanel = root.querySelector<HTMLElement>('#computerPanel')!
@@ -180,10 +185,11 @@ async function boot(): Promise<void> {
       computerWasOpen = state.computerOpen
     }
     const deliveryCount = state.deliveries.length
+    const deliveryUnits = state.deliveries.reduce((sum, delivery) => sum + delivery.qty, 0)
     const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
     const fixtureCarry = state.fixtures.find(fixture => fixture.id === state.carryingFixture)?.name
-    const carriedDescription = state.carrying?.qty === 0 ? 'Holding an empty carton — return it to the green outside bin.' : carriedName ? `Carrying ${carriedName} ×${state.carrying!.qty}; stock one row per use.` : undefined
-    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`
+    const carriedDescription = state.carrying?.qty === 0 ? 'Holding an empty carton — return it to the green outside bin.' : carriedName ? `Carrying one ${carriedName} carton · ${state.carrying!.qty} of ${ITEMS_PER_CARTON} items left.` : undefined
+    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
     carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : 'THROW'
@@ -245,7 +251,7 @@ async function boot(): Promise<void> {
       }
       case 'close': root.querySelector('#panel')!.classList.add('hidden'); break
       case 'computerClose': game?.closeComputer(); break
-      case 'orderDelivery': { const card = button.closest<HTMLElement>('.product-card'); const quantity = Number(card?.querySelector<HTMLInputElement>('[data-order-qty]')?.value); game?.orderDelivery(button.dataset.id ?? '', quantity); break }
+      case 'orderDelivery': { const card = button.closest<HTMLElement>('.product-card'); const cartons = Number(card?.querySelector<HTMLInputElement>('[data-order-cartons]')?.value); game?.orderDelivery(button.dataset.id ?? '', cartons); break }
       case 'buyFixture': game?.buyFixture(button.dataset.id ?? ''); break
       case 'hire': game?.hire(); break
       case 'expand': game?.expand(); break
@@ -278,7 +284,7 @@ async function boot(): Promise<void> {
     const element = event.target as HTMLInputElement
     if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); game?.setCardEntry(element.value, false); const display = root.querySelector<HTMLElement>('.pos-terminal b'); if (display) display.textContent = `₹${element.value || '0.00'}`; return }
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
-    if (element.dataset.orderQty) { const card = element.closest<HTMLElement>('.product-card'); const button = card?.querySelector<HTMLButtonElement>('[data-act="orderDelivery"]'); if (button) { const maximum = Number(button.dataset.max); const quantity = Math.min(maximum, Math.max(0, Math.floor(Number(element.value) || 0))); button.textContent = quantity ? `Order ${quantity} · ₹${quantity * Number(button.dataset.cost)}` : 'Choose quantity'; button.disabled = quantity < 1 || button.dataset.fixtureBlocked === 'true' } return }
+    if (element.dataset.orderCartons) { const card = element.closest<HTMLElement>('.product-card'); const button = card?.querySelector<HTMLButtonElement>('[data-act="orderDelivery"]'); if (button) { const maximum = Number(button.dataset.max); const cartons = Math.min(maximum, Math.max(0, Math.floor(Number(element.value) || 0))); const cost = cartons * Number(button.dataset.cartonCost); button.textContent = cartons ? `Order ${cartons} carton${cartons === 1 ? '' : 's'} · ₹${cost}` : 'Choose cartons'; button.disabled = cartons < 1 || button.dataset.fixtureBlocked === 'true' } return }
     if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
     if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }
     if (element.type === 'range') {

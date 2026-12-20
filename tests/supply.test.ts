@@ -98,7 +98,7 @@ describe('shop progression and supplier deliveries', () => {
     // Buy a fruit shipment. It appears at the delivery point and cannot be stocked on a grocery shelf.
     state.player.set(-11, 0, -10.2)
     state.interact()
-    game.orderDelivery('banana', 6)
+    game.orderDelivery('banana', 1)
     expect(game.getStats().cash).toBe(654)
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
     expect(game.scene.children).toContain(state.deliveries[0].mesh)
@@ -118,6 +118,23 @@ describe('shop progression and supplier deliveries', () => {
     expect(state.firstPersonCarryRig.parent).toBe(game.camera)
     expect(state.carryMesh?.visible).toBe(true)
     expect(state.carryHands?.visible).toBe(true)
+    game.camera.aspect = .42
+    game.camera.updateProjectionMatrix()
+    game.camera.updateWorldMatrix(true, true)
+    const boxInCamera = game.camera.worldToLocal(state.carryMesh!.getWorldPosition(new THREE.Vector3()))
+    const verticalHalfExtent = .39
+    const horizontalHalfExtent = .29
+    const visibleHalfHeight = -boxInCamera.z * Math.tan(game.camera.fov * Math.PI / 360)
+    const visibleHalfWidth = visibleHalfHeight * game.camera.aspect
+    expect(boxInCamera.z).toBeLessThan(-.1)
+    expect(Math.abs(boxInCamera.x) + horizontalHalfExtent).toBeLessThan(visibleHalfWidth)
+    expect(Math.abs(boxInCamera.y) + verticalHalfExtent).toBeLessThan(visibleHalfHeight)
+    for (const arm of state.carryHands!.children) {
+      const armInCamera = game.camera.worldToLocal(arm.getWorldPosition(new THREE.Vector3()))
+      const armHalfWidth = -armInCamera.z * Math.tan(game.camera.fov * Math.PI / 360) * game.camera.aspect
+      expect(armInCamera.z).toBeLessThan(-.1)
+      expect(Math.abs(armInCamera.x) + .07).toBeLessThan(armHalfWidth)
+    }
     game.setCamera()
     game.render(0, 0.016)
     expect(state.carryMesh?.parent).toBe(state.playerMesh)
@@ -146,7 +163,7 @@ describe('shop progression and supplier deliveries', () => {
     // Throw another parcel, recover it, then stock it again.
     state.player.set(-11, 0, -10.2)
     state.interact()
-    game.orderDelivery('banana', 6)
+    game.orderDelivery('banana', 1)
     game.closeComputer()
     state.player.set(4.1, 0, 17.9)
     expect(game.getStats().deliveries).toHaveLength(1)
@@ -158,10 +175,10 @@ describe('shop progression and supplier deliveries', () => {
     // Dropped units still reserve capacity, even while another parcel is waiting at the delivery point.
     state.player.set(-11, 0, -10.2)
     state.interact()
-    game.orderDelivery('banana', 6)
+    game.orderDelivery('banana', 1)
     expect(game.getStats().cash).toBe(462)
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
-    game.orderDelivery('banana', 6)
+    game.orderDelivery('banana', 1)
     expect(game.getStats().cash).toBe(462)
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
     game.closeComputer()
@@ -216,13 +233,13 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().fixtures.find(fixture => fixture.id === 'produce')?.placed).toBe(1)
     expect(state.fixtures.find(fixture => fixture.id === 'produce')?.displayCount).toBe(stockedProducts)
 
-    // With ₹48 left, bread offers the affordable quantity; overflow stays in the carried box.
-    state.cash = 48
+    // One ₹120 bread carton contains six items; row overflow stays in that same carried box.
+    state.cash = 120
     state.player.set(-11, 0, -10.2)
     state.interact()
     game.orderDelivery('bread')
-    expect(game.getStats().cash).toBe(8)
-    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 2 }])
+    expect(game.getStats().cash).toBe(0)
+    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 6 }])
     expect(game.scene.children).toContain(state.deliveries[0].mesh)
     game.closeComputer()
     state.player.set(4.1, 0, 17.9)
@@ -231,35 +248,89 @@ describe('shop progression and supplier deliveries', () => {
     state.player.set(0, 0, -2.3)
     state.interact()
     expect(game.getStats().stock.find(product => product.id === 'bread')?.qty).toBe(18)
-    expect(game.getStats().carrying).toEqual({ id: 'bread', qty: 1 })
+    expect(game.getStats().carrying).toEqual({ id: 'bread', qty: 5 })
     expect(state.carryMesh?.parent).toBe(state.playerMesh)
     expect(audio.play).toHaveBeenCalled()
     expect(toast).toHaveBeenCalled()
   })
 
-  it('allows supplier orders above six, clamps by cash and remaining capacity, and lets default orders fill available capacity', () => {
+  it('orders multiple six-item cartons, charges per carton, and clamps by cash and remaining capacity', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
     vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
     const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
     const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
     const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
-    const state = game as unknown as { player: THREE.Vector3; interact: () => void; cash: number }
+    const state = game as unknown as { player: THREE.Vector3; interact: () => void; cash: number; deliveries: { id: string; qty: number; mesh: THREE.Group }[] }
     state.player.set(-11, 0, -10.2)
     state.interact()
     state.cash = 1000
+    products.find(product => product.id === 'bread')!.qty = 0
 
-    game.orderDelivery('bread', 12)
-    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 12 }])
+    game.orderDelivery('bread', 2)
+    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 6 }, { id: 'bread', qty: 6 }])
+    expect(game.getStats().deliveries[0].id).toBe(game.getStats().deliveries[1].id)
+    expect(state.deliveries[0].mesh).not.toBe(state.deliveries[1].mesh)
     expect(game.getStats().cash).toBe(760)
     game.orderDelivery('bread', 99)
-    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 12 }, { id: 'bread', qty: 6 }])
+    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 6 }, { id: 'bread', qty: 6 }, { id: 'bread', qty: 6 }])
     expect(game.getStats().cash).toBe(640)
 
     state.cash = 1000
+    products.find(product => product.id === 'salt')!.qty = 0
     game.orderDelivery('salt')
-    expect(game.getStats().deliveries.find(delivery => delivery.id === 'salt')?.qty).toBe(18)
+    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt')).toHaveLength(3)
+    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt').reduce((sum, delivery) => sum + delivery.qty, 0)).toBe(18)
     expect(game.getStats().cash).toBe(766)
+  })
+
+  it('splits legacy multi-item parcel saves into separate six-item cartons without losing units', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const state = game as unknown as {
+      restoreGame: (save: any) => void
+      deliveries: { id: string; qty: number; mesh: THREE.Group }[]
+      droppedPackages: { id: string; qty: number; mesh: THREE.Group }[]
+      carrying?: { id: string; qty: number; mesh: THREE.Group }
+    }
+    state.restoreGame({
+      version: 1, cash: 500, revenue: 0, served: 0, level: 1, shopOpen: false,
+      player: { x: 0, z: 9, yaw: 0, avatarYaw: Math.PI, pitch: 0, camera: 'third' },
+      stock: [], fixtures: [], droppedFixtures: [], deliveries: [{ id: 'bread', qty: 1 }, { id: 'bread', qty: 5 }, { id: 'bread', qty: 7 }],
+      carrying: { id: 'bread', qty: 8, opened: true }, dropped: [{ id: 'bread', qty: 7, x: 1, z: 2 }], carryingFixture: null,
+    })
+
+    expect(state.deliveries.map(parcel => parcel.qty)).toEqual([1, 5, 6, 1])
+    expect(state.droppedPackages.map(parcel => parcel.qty)).toEqual([6, 1, 2])
+    expect(state.carrying).toMatchObject({ id: 'bread', qty: 6 })
+    expect(state.carrying!.mesh.userData.cartonOpened).toBe(true)
+    expect(state.droppedPackages[2].mesh.userData.cartonOpened).toBe(true)
+    expect(context.fillText).toHaveBeenCalledWith('1 ITEMS / BOX', 128, 49)
+    expect(context.fillText).toHaveBeenCalledWith('2 ITEMS / BOX', 128, 49)
+    expect(state.deliveries.reduce((sum, parcel) => sum + parcel.qty, 0) + state.droppedPackages.reduce((sum, parcel) => sum + parcel.qty, 0) + state.carrying!.qty).toBe(28)
+    expect(new Set([...state.deliveries, ...state.droppedPackages, state.carrying!].map(parcel => parcel.mesh)).size).toBe(8)
+  })
+
+  it('disposes each carton label texture when its carton is recycled', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const state = game as unknown as { makeParcel: (product: typeof products[number]) => THREE.Group; disposeProductMesh: (mesh: THREE.Group) => void }
+    const parcel = state.makeParcel(products.find(product => product.id === 'bread')!)
+    const label = parcel.children.find(object => (object as THREE.Mesh).isMesh && (object as THREE.Mesh).material instanceof THREE.MeshStandardMaterial && !!((object as THREE.Mesh).material as THREE.MeshStandardMaterial).map) as THREE.Mesh
+    const labelTexture = (label.material as THREE.MeshStandardMaterial).map!
+    const dispose = vi.spyOn(labelTexture, 'dispose')
+
+    state.disposeProductMesh(parcel)
+
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('keeps carton, displayed mesh, and stock totals consistent when only three of six fit in the current row', () => {
@@ -277,7 +348,7 @@ describe('shop progression and supplier deliveries', () => {
     state.player.set(-11, 0, -10.2)
     state.interact()
     state.cash = 1000
-    game.orderDelivery('bread', 6)
+    game.orderDelivery('bread', 1)
     game.closeComputer()
     state.player.set(4.1, 0, 17.9)
     state.interact()
