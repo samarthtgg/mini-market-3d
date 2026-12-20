@@ -1,6 +1,7 @@
 import type { StockItem } from './game'
 
 export const ITEMS_PER_CARTON=6
+export const MAX_ORDER_CARTONS=200
 
 /** Shared supermarket assortment. New stock starts at zero and is ordered at the supplier terminal. */
 export const productCatalog: StockItem[] = [

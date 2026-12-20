@@ -4,7 +4,7 @@ import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
-import { ITEMS_PER_CARTON } from './game/catalog'
+import { ITEMS_PER_CARTON, MAX_ORDER_CARTONS } from './game/catalog'
 import { TouchControls } from './ui/touch'
 import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
 
@@ -93,16 +93,24 @@ async function boot(): Promise<void> {
       const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
       const incomingUnits = pendingUnits + carriedUnits
       const incomingCartons = state.deliveries.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + state.dropped.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + (state.carrying?.id === product.id && state.carrying.qty > 0 ? 1 : 0)
-      const capacityUnits = Math.max(0, product.max - product.qty - incomingUnits)
       const cartonCost = product.cost * ITEMS_PER_CARTON
-      const amount = Math.floor(Math.min(capacityUnits, Math.floor(state.cash / product.cost)) / ITEMS_PER_CARTON)
+      const initialCartons = 1
       const requiredFixture = product.category === 'Chilled' || product.category === 'Drinks' ? 'fridge' : product.category === 'Produce' ? 'produce' : product.category === 'Accessories' ? 'hatstand' : null
       const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
-      const disabled = amount === 0 || !!missingFixture
-      const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : requiredFixture === 'produce' ? 'a produce stand' : 'a hatstand'}` : amount ? `Order ${amount} carton${amount === 1 ? '' : 's'} · ₹${amount * cartonCost}` : capacityUnits < ITEMS_PER_CARTON ? 'No room for a full carton' : `One carton costs ₹${cartonCost}`
+      const disabled = !!missingFixture
+      const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : requiredFixture === 'produce' ? 'a produce stand' : 'a hatstand'}` : `Order ${initialCartons} box · ₹${cartonCost}`
       const shape = product.form ?? 'box'
       const initials = product.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
-      return `<article class="product-card"><div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} displayed · ${incomingCartons} carton${incomingCartons === 1 ? '' : 's'} (${incomingUnits} items) incoming · ${product.qty + incomingUnits}/${product.max} total</span></div><h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p><div class="product-prices"><span>Supplier unit / carton<strong>₹${product.cost} / ₹${cartonCost}</strong></span><span>Retail per item<strong>₹${product.price}</strong></span></div><label style="display:block;margin:.6rem 0 .3rem;font-size:.8rem">Cartons to order<input data-order-cartons="${escapeHTML(product.id)}" type="number" inputmode="numeric" min="1" max="${amount}" value="${amount}" ${amount ? '' : 'disabled'} aria-label="Cartons to order for ${escapeHTML(product.name)}" style="display:block;width:100%;box-sizing:border-box;margin-top:.25rem;padding:.55rem"></label><small>1 carton = ${ITEMS_PER_CARTON} items · ₹${cartonCost} per carton</small><button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" data-carton-cost="${cartonCost}" data-max="${amount}" data-fixture-blocked="${missingFixture ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${action}</button><small class="incoming-note">${incomingCartons ? `${incomingCartons} carton${incomingCartons === 1 ? '' : 's'} holding ${incomingUnits} items; ${product.qty} displayed, ${product.qty + incomingUnits} total` : missingFixture ? 'Requires matching display fixture' : 'Ready for next delivery'}</small></article>`
+      return `<article class="product-card">
+        <div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} displayed / ${product.max} shelf limit · ${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} (${incomingUnits} items) incoming</span></div>
+        <h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p>
+        <div class="product-prices"><span>Supplier item / box<strong>₹${product.cost} / ₹${cartonCost}</strong></span><span>Retail per item<strong>₹${product.price}</strong></span></div>
+        <label style="display:block;margin:.6rem 0 .3rem;font-size:.8rem">Boxes to order<input data-order-cartons="${escapeHTML(product.id)}" type="number" inputmode="numeric" min="1" max="${MAX_ORDER_CARTONS}" step="1" value="${initialCartons}" ${missingFixture ? 'disabled' : ''} aria-label="Boxes to order for ${escapeHTML(product.name)}" style="display:block;width:100%;box-sizing:border-box;margin-top:.25rem;padding:.55rem"></label>
+        <small>1 box = 1 carton = ${ITEMS_PER_CARTON} items · ₹${cartonCost} per box · max ${MAX_ORDER_CARTONS}</small>
+        <button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" data-carton-cost="${cartonCost}" data-max="${MAX_ORDER_CARTONS}" data-cash="${state.cash}" data-fixture-blocked="${missingFixture ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${action}</button>
+        <small class="incoming-note" data-order-feedback>${missingFixture ? 'Requires matching display fixture' : `Current cash ₹${state.cash}. Total updates with the box count.`}</small>
+        ${incomingCartons ? `<small class="incoming-note">${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} hold ${incomingUnits} items; ${product.qty} are on shelves.</small>` : ''}
+      </article>`
     }).join('')
   }
 
@@ -284,7 +292,7 @@ async function boot(): Promise<void> {
     const element = event.target as HTMLInputElement
     if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); game?.setCardEntry(element.value, false); const display = root.querySelector<HTMLElement>('.pos-terminal b'); if (display) display.textContent = `₹${element.value || '0.00'}`; return }
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
-    if (element.dataset.orderCartons) { const card = element.closest<HTMLElement>('.product-card'); const button = card?.querySelector<HTMLButtonElement>('[data-act="orderDelivery"]'); if (button) { const maximum = Number(button.dataset.max); const cartons = Math.min(maximum, Math.max(0, Math.floor(Number(element.value) || 0))); const cost = cartons * Number(button.dataset.cartonCost); button.textContent = cartons ? `Order ${cartons} carton${cartons === 1 ? '' : 's'} · ₹${cost}` : 'Choose cartons'; button.disabled = cartons < 1 || button.dataset.fixtureBlocked === 'true' } return }
+    if (element.dataset.orderCartons) { const card = element.closest<HTMLElement>('.product-card'); const button = card?.querySelector<HTMLButtonElement>('[data-act="orderDelivery"]'); if (button) { const maximum = Number(button.dataset.max); const value = Number(element.value); const valid = Number.isSafeInteger(value) && value >= 1 && value <= maximum; const cartons = valid ? value : 0; const cost = cartons * Number(button.dataset.cartonCost); const cash = Number(button.dataset.cash); button.textContent = valid ? `Order ${cartons} box${cartons === 1 ? '' : 'es'} · ₹${cost}` : `Enter 1–${maximum} whole boxes`; button.disabled = !valid || button.dataset.fixtureBlocked === 'true'; const feedback = card?.querySelector<HTMLElement>('[data-order-feedback]'); if (feedback) feedback.textContent = !valid ? `Enter a whole-number box count from 1 to ${maximum}.` : cost > cash ? `Total ₹${cost}; ₹${cost - cash} short. No partial order will be placed.` : `Total ₹${cost}; balance after order ₹${cash - cost}.` } return }
     if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
     if (element.name === 'quality') { const selected = element.value as Quality; save.update({ quality: selected, qualityChosen: true }); renderer.applyQuality(selected); return }
     if (element.type === 'range') {

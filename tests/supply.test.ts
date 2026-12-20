@@ -116,6 +116,7 @@ describe('shop progression and supplier deliveries', () => {
     expect(state.carryMesh?.parent).toBe(state.firstPersonCarryRig)
     expect(state.carryHands?.parent).toBe(state.firstPersonCarryRig)
     expect(state.firstPersonCarryRig.parent).toBe(game.camera)
+    expect(game.camera.parent).toBe(game.scene)
     expect(state.carryMesh?.visible).toBe(true)
     expect(state.carryHands?.visible).toBe(true)
     game.camera.aspect = .42
@@ -172,12 +173,9 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().carrying).toBeNull()
     expect(state.droppedPackages).toHaveLength(1)
 
-    // Dropped units still reserve capacity, even while another parcel is waiting at the delivery point.
+    // The new one-box order remains separate from the carton that was dropped earlier.
     state.player.set(-11, 0, -10.2)
     state.interact()
-    game.orderDelivery('banana', 1)
-    expect(game.getStats().cash).toBe(462)
-    expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
     game.orderDelivery('banana', 1)
     expect(game.getStats().cash).toBe(462)
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
@@ -254,13 +252,14 @@ describe('shop progression and supplier deliveries', () => {
     expect(toast).toHaveBeenCalled()
   })
 
-  it('orders multiple six-item cartons, charges per carton, and clamps by cash and remaining capacity', () => {
+  it('orders the exact requested box count, scales price by six items per box, and rejects unaffordable orders without partial delivery', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
     vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
     const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
     const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
-    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const toast = vi.fn()
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, toast)
     const state = game as unknown as { player: THREE.Vector3; interact: () => void; cash: number; deliveries: { id: string; qty: number; mesh: THREE.Group }[] }
     state.player.set(-11, 0, -10.2)
     state.interact()
@@ -273,15 +272,25 @@ describe('shop progression and supplier deliveries', () => {
     expect(state.deliveries[0].mesh).not.toBe(state.deliveries[1].mesh)
     expect(game.getStats().cash).toBe(760)
     game.orderDelivery('bread', 99)
-    expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 6 }, { id: 'bread', qty: 6 }, { id: 'bread', qty: 6 }])
-    expect(game.getStats().cash).toBe(640)
+    expect(state.deliveries).toHaveLength(2)
+    expect(game.getStats().cash).toBe(760)
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('Not enough cash for 99 cartons'))
+
+    state.cash = 100000
+    const before163 = state.deliveries.length
+    game.orderDelivery('bread', 163)
+    const order163 = state.deliveries.slice(before163)
+    expect(order163).toHaveLength(163)
+    expect(order163.every(delivery => delivery.id === 'bread' && delivery.qty === 6)).toBe(true)
+    expect(game.getStats().cash).toBe(80440)
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('163 cartons'))
 
     state.cash = 1000
     products.find(product => product.id === 'salt')!.qty = 0
     game.orderDelivery('salt')
-    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt')).toHaveLength(3)
-    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt').reduce((sum, delivery) => sum + delivery.qty, 0)).toBe(18)
-    expect(game.getStats().cash).toBe(766)
+    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt')).toHaveLength(12)
+    expect(game.getStats().deliveries.filter(delivery => delivery.id === 'salt').reduce((sum, delivery) => sum + delivery.qty, 0)).toBe(72)
+    expect(game.getStats().cash).toBe(64)
   })
 
   it('splits legacy multi-item parcel saves into separate six-item cartons without losing units', () => {
@@ -333,7 +342,7 @@ describe('shop progression and supplier deliveries', () => {
     expect(dispose).toHaveBeenCalledOnce()
   })
 
-  it('keeps carton, displayed mesh, and stock totals consistent when only three of six fit in the current row', () => {
+  it('stocks all six carton items across a shelf row boundary in one action', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
     vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
@@ -355,16 +364,11 @@ describe('shop progression and supplier deliveries', () => {
     state.player.set(0, 0, -2.3)
     state.interact()
 
-    expect(stock.qty - initialStock).toBe(3)
-    expect(shelf.displayedProducts.length - initialDisplayCount).toBe(3)
-    expect(state.carrying).toMatchObject({ id: 'bread', qty: 3 })
-    expect(game.getStats().carryingCartonOpen).toBe(true)
-    expect(stock.qty - initialStock + state.carrying!.qty).toBe(6)
-
-    state.interact()
     expect(stock.qty - initialStock).toBe(6)
     expect(shelf.displayedProducts.length - initialDisplayCount).toBe(6)
+    expect(shelf.displayedProducts.slice(initialDisplayCount).filter(item => item.id === 'bread')).toHaveLength(6)
     expect(state.carrying).toMatchObject({ id: 'bread', qty: 0 })
+    expect(game.getStats().carryingCartonOpen).toBe(true)
     expect(stock.qty - initialStock + state.carrying!.qty).toBe(6)
   })
 
