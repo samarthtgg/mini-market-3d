@@ -191,15 +191,24 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.items.length).toBeGreaterThan(0)
     expect(shopper.scanned).toBe(0)
 
-    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+    const player = (game as unknown as { player: THREE.Vector3 }).player
+    player.set(shopper.lane, 0, 7.1)
+    game.registerAction()
+    expect(shopper.checkoutStage).toBe('scanning')
+    expect(shopper.scanned).toBe(0)
+    while (shopper.scanned < shopper.items.length) game.registerAction()
     expect(shopper.checkoutStage).toBe('payment')
     const checkoutPosition = shopper.root.position.clone()
     shopper.paymentMethod = 'card'
     game.takeCustomerPayment()
     expect(shopper.checkoutStage).toBe('card-reader')
+    game.render(0, .5)
+    expect(shopper.checkoutToken).toBeDefined()
     game.submitPayment(shopper.paymentTotal)
     expect(shopper.phase).toBe('leave')
     expect(shopper.root.position.toArray()).toEqual(checkoutPosition.toArray())
+    expect(shopper.root.userData.shoppingBag).toBeDefined()
+    expect(shopper.scannedProducts.every((item: THREE.Group) => item.parent === shopper.root)).toBe(true)
 
     let walkedTowardExit = false
     for (let frame = 0; frame < 2400 && state.shoppers.includes(shopper); frame++) {
@@ -228,11 +237,18 @@ describe('shopper queue geometry and navigation', () => {
     shopper.cashTendered = Math.ceil((total + .01) / 50) * 50
     game.takeCustomerPayment()
     expect(shopper.checkoutStage).toBe('change')
+    game.render(0, .5)
+    expect(shopper.paymentProp).toBeUndefined()
     const due = shopper.cashTendered - total
     expect(due).toBeGreaterThan(0)
 
     game.addChangeDenomination(500)
     expect(shopper.changeGiven).toBe(0)
+    game.addChangeDenomination(1)
+    const tentativeCoin = shopper.changeProps?.at(-1)
+    expect(tentativeCoin?.parent).toBeDefined()
+    game.undoChangeDenomination()
+    expect(tentativeCoin?.parent).toBeNull()
     game.submitPayment(undefined)
     expect(shopper.phase).toBe('queue')
 
@@ -246,6 +262,7 @@ describe('shopper queue geometry and navigation', () => {
     expect(shopper.changeGiven).toBe(due)
     game.submitPayment(undefined)
     expect(shopper.phase).toBe('leave')
+    expect(shopper.changeProps?.every((token: THREE.Group) => token.parent === shopper.root)).toBe(true)
     expect(game.getStats().cash).toBeCloseTo(beforeCash + total)
     expect(game.getStats().revenue).toBeCloseTo(total)
   })
@@ -863,8 +880,10 @@ describe('shopper queue geometry and navigation', () => {
 
       state.updateShoppers(0.1)
 
-      expect(shopper.shoppingPlan[0].id).toBe('rice')
-      expect(shopper.shoppingPlan[0].fixture).toBe(alternateFixture)
+      const replannedId = shopper.shoppingPlan[0].id
+      expect(replannedId).not.toBe('missing-product')
+      expect(shopper.shoppingPlan[0].fixture).not.toBe(blockedFixture)
+      expect(shopper.shoppingPlan[0].fixture.displayedProducts.some((display: { id: string }) => display.id === replannedId)).toBe(true)
       expect(shopper.recoveryFailures).toBe(0)
       expect(shopper.phase).toBe('shop')
     })

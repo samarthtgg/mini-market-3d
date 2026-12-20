@@ -103,7 +103,7 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
     expect(game.scene.children).toContain(state.deliveries[0].mesh)
     game.closeComputer()
-    state.player.set(10.6, 0, 11.6)
+    state.player.set(4.1, 0, 17.9)
     state.interact()
     expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 6 })
     expect(state.carryMesh?.visible).toBe(true)
@@ -116,11 +116,17 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().stock.some(product => product.category === 'Produce')).toBe(true)
     expect(game.getStats().stock.some(product => product.category === 'Drinks')).toBe(true)
 
-    // Stock it on the placed produce stand.
+    // Stock one shelf row at a time, keep the open empty carton, then recycle it outside.
     state.player.set(8, 0, 0)
     state.interact()
-    expect(game.getStats().carrying).toBeNull()
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 0 })
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(6)
+    expect(game.getStats().carryingCartonOpen).toBe(true)
+    expect(state.carryMesh?.parent).toBe(state.playerMesh)
+    state.player.set(-3.2, 0, 18.2)
+    expect(game.getStats().cartonBinNearby).toBe(true)
+    state.interact()
+    expect(game.getStats().carrying).toBeNull()
     expect(state.carryMesh).toBeUndefined()
     expect(state.carryHands).toBeUndefined()
 
@@ -129,7 +135,7 @@ describe('shop progression and supplier deliveries', () => {
     state.interact()
     game.orderDelivery('banana')
     game.closeComputer()
-    state.player.set(10.6, 0, 11.6)
+    state.player.set(4.1, 0, 17.9)
     expect(game.getStats().deliveries).toHaveLength(1)
     state.interact()
     game.placeOrThrow()
@@ -147,26 +153,29 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().deliveries).toEqual([{ id: 'banana', qty: 6 }])
     game.closeComputer()
 
-    state.player.set(12.1, 0, 11.6)
+    state.player.set(4.1, 0, 17.9)
     state.interact()
     expect(game.getStats().carrying?.qty).toBe(6)
     state.player.set(8, 0, 0)
     state.interact()
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(12)
-    state.player.set(10.6, 0, 11.6)
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 0 })
+    state.player.set(-3.2, 0, 18.2)
     state.interact()
+    expect(game.getStats().carrying).toBeNull()
+    state.player.set(4.1, 0, 17.9)
+    state.interact()
+    expect(game.getStats().carrying?.qty).toBe(6)
     state.player.set(8, 0, 0)
     state.interact()
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
+    expect(game.getStats().carrying).toEqual({ id: 'banana', qty: 0 })
+    state.player.set(-3.2, 0, 18.2)
+    state.interact()
     expect(game.getStats().carrying).toBeNull()
 
-    // The full fixture refuses further stock without putting a parcel in the player's hands.
-    state.interact()
+    // The product limit is retained after the carton loop is complete.
     expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
-    expect(game.getStats().carrying).toBeNull()
-    state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'banana')?.qty).toBe(18)
-    expect(game.getStats().carrying).toBeNull()
     state.droppedPackages.length = 0
     state.player.set(8, 0, 0)
 
@@ -203,7 +212,7 @@ describe('shop progression and supplier deliveries', () => {
     expect(game.getStats().deliveries).toEqual([{ id: 'bread', qty: 2 }])
     expect(game.scene.children).toContain(state.deliveries[0].mesh)
     game.closeComputer()
-    state.player.set(10.6, 0, 11.6)
+    state.player.set(4.1, 0, 17.9)
     state.interact()
     products.find(product => product.id === 'bread')!.qty = 17
     state.player.set(0, 0, -2.3)
@@ -309,20 +318,27 @@ describe('shop progression and supplier deliveries', () => {
     expect(shopper.basketProducts).toHaveLength(plan.length)
     expect(shopper.basket.children.length).toBeGreaterThan(plan.length)
 
-    state.scan(shopper)
+    state.player.set(shopper.lane, 0, 7.1)
+    game.registerAction()
+    expect(shopper.checkoutStage).toBe('scanning')
+    expect(shopper.scanned).toBe(0)
+    game.registerAction()
     expect(shopper.scannedProducts).toHaveLength(1)
     expect(game.scene.children).toContain(shopper.scannedProducts[0])
-    while (shopper.scanned < shopper.items.length) state.scan(shopper)
+    while (shopper.scanned < shopper.items.length) game.registerAction()
     const total = shopper.items.reduce((sum: number, id: string) => sum + products.find(product => product.id === id)!.price, 0)
     shopper.paymentMethod = 'card'
     game.takeCustomerPayment()
+    game.render(0, .5)
+    expect(shopper.checkoutToken).toBeDefined()
     game.submitPayment(total)
     expect(shopper.phase).toBe('leave')
     expect(shopper.root.userData.hasShoppingBag).toBe(true)
     expect(shopper.target.x).toBe(0)
     expect(shopper.target.z).toBeCloseTo(15)
     expect(shopper.scannedProducts).toHaveLength(plan.length)
-    expect(shopper.scannedProducts.every((mesh: THREE.Group) => game.scene.children.includes(mesh))).toBe(true)
+    expect(shopper.scannedProducts.every((mesh: THREE.Group) => mesh.parent === shopper.root)).toBe(true)
+    expect(shopper.root.userData.shoppingBag).toBeDefined()
 
     // The avatar turns to the joystick's actual world-space travel vector, not the camera heading.
     state.player.set(0, 0, 9)
@@ -572,12 +588,11 @@ describe('family shoppers and working refrigerator', () => {
     shopper.shoppingIndex = shopper.shoppingPlan.length
     shopper.phase = 'queue'
     shopper.queueTimer = 13.9
+    shopper.checkoutStage = undefined
     shopper.target.copy(shopper.root.position)
     shopper.path = [shopper.target.clone()]
     shopper.pathIndex = 0
     state.activeCustomer = shopper
-    state.scan(shopper)
-    expect(shopper.scanned).toBe(1)
 
     state.updateShoppers(.2)
     expect(shopper.phase).toBe('leave')

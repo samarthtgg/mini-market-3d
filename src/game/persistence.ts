@@ -15,8 +15,8 @@ export type GameSave = {
   fixtures: { id: string; x: number; z: number; yaw: number; products: string[] }[]
   droppedFixtures: { id: string; x: number; z: number; yaw: number; products: string[] }[]
   deliveries: { id: string; qty: number }[]
-  carrying: { id: string; qty: number } | null
-  dropped: { id: string; qty: number; x: number; z: number }[]
+  carrying: { id: string; qty: number; opened?: boolean } | null
+  dropped: { id: string; qty: number; x: number; z: number; opened?: boolean }[]
   carryingFixture: string | null
 }
 
@@ -45,7 +45,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       shopOpen: data.shopOpen !== false,
       player: {
         x: Math.max(-14, Math.min(14, finite(player.x))),
-        z: Math.max(-13.5, Math.min(13.0, finite(player.z, 9))),
+        z: Math.max(-13.5, Math.min(23.2, finite(player.z, 9))),
         yaw: finite(player.yaw),
         avatarYaw: finite(player.avatarYaw, Math.PI),
         pitch: Math.max(-0.85, Math.min(1.05, finite(player.pitch, -0.06))),
@@ -63,8 +63,8 @@ export function parseGameSave(raw: string | null): GameSave | null {
         products: Array.isArray(item.products) ? item.products.filter((id): id is string => typeof id === 'string').slice(0, 200) : [],
       }] : []),
       deliveries: list(data.deliveries).flatMap(item => typeof item.id === 'string' && integer(item.qty) > 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, integer(item.qty)) }] : []),
-      carrying: record(data.carrying) && typeof data.carrying.id === 'string' && integer(data.carrying.qty) > 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,integer(data.carrying.qty)) } : null,
-      dropped: list(data.dropped).flatMap(item => typeof item.id === 'string' && integer(item.qty) > 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, integer(item.qty)), x: finite(item.x), z: finite(item.z) }] : []),
+      carrying: record(data.carrying) && typeof data.carrying.id === 'string' && typeof data.carrying.qty === 'number' && Number.isInteger(data.carrying.qty) && data.carrying.qty >= 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,data.carrying.qty), opened: data.carrying.opened === true } : null,
+      dropped: list(data.dropped).flatMap(item => typeof item.id === 'string' && typeof item.qty === 'number' && Number.isInteger(item.qty) && item.qty >= 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, item.qty), x: finite(item.x), z: finite(item.z), opened: item.opened === true }] : []),
       carryingFixture: data.carryingFixture === 'shelf' || data.carryingFixture === 'fridge' || data.carryingFixture === 'produce' ? data.carryingFixture : null,
     }
   } catch {

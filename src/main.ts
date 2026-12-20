@@ -133,9 +133,14 @@ async function boot(): Promise<void> {
     root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
     root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
     const checkoutPanel = root.querySelector<HTMLElement>('#checkoutPanel')!
-    if (!state.checkout || state.checkout.stage === 'scanning') {
+    if (!state.checkout) {
       checkoutPanel.classList.add('hidden')
       checkoutPanel.innerHTML = ''
+    } else if (state.checkout.stage === 'scanning') {
+      checkoutPanel.classList.remove('hidden')
+      const scanned = state.checkout.itemsScanned
+      const total = state.checkout.itemsTotal
+      checkoutPanel.innerHTML = `<strong>REGISTER · BARCODE SCANNING</strong><div class="checkout-receipt"><span>Scanned</span><b>${scanned} / ${total} items</b><span>Next basket items</span><b>${escapeHTML(state.order || 'All items scanned')}</b></div><button type="button" data-act="scanItem" ${scanned >= total ? 'disabled' : ''}>SCAN NEXT ITEM</button><small>Move each product across the scanner to ring it up individually.</small>`
     } else if (state.checkout.stage === 'payment') {
       checkoutPanel.classList.remove('hidden')
       const isCash = state.checkout.method === 'cash'
@@ -175,11 +180,12 @@ async function boot(): Promise<void> {
     const deliveryCount = state.deliveries.length
     const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
     const fixtureCarry = state.fixtures.find(fixture => fixture.id === state.carryingFixture)?.name
-    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting at the delivery point. ${state.dropped.length ? `${state.dropped.reduce((sum, item) => sum + item.qty, 0)} dropped item(s) to recover. ` : ''}${carriedName ? `Carrying ${carriedName} ×${state.carrying!.qty}.` : fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Your hands are free.'}`
+    const carriedDescription = state.carrying?.qty === 0 ? 'Holding an empty carton — return it to the green outside bin.' : carriedName ? `Carrying ${carriedName} ×${state.carrying!.qty}; stock one row per use.` : undefined
+    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} parcel${deliveryCount === 1 ? '' : 's'} waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
-    carryAction.textContent = 'THROW'
-    root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : 'SCAN / USE'
+    carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : 'THROW'
+    root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : state.cartonBinNearby ? 'RECYCLE CARTON' : 'SCAN / USE'
     const fridgeAction = root.querySelector<HTMLButtonElement>('#fridgeAction')!
     fridgeAction.classList.toggle('hidden', !state.fridgeNearby)
     fridgeAction.textContent = state.fridgeOpen ? 'CLOSE FRIDGE' : 'OPEN FRIDGE'
@@ -244,6 +250,7 @@ async function boot(): Promise<void> {
       case 'title': input.unlockPointer(); openTitle(); break
       case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
       case 'settingsClose': root.querySelector('.settings')!.classList.add('hidden'); break
+      case 'scanItem': game?.registerAction(); break
       case 'takePayment': game?.takeCustomerPayment(); break
       case 'addChange': game?.addChangeDenomination(Number(button.dataset.denomination)); break
       case 'undoChange': game?.undoChangeDenomination(); break
