@@ -372,6 +372,50 @@ describe('shop progression and supplier deliveries', () => {
     expect(stock.qty - initialStock + state.carrying!.qty).toBe(6)
   })
 
+  it('reflows shelf slots after a shopper takes a middle item so restocking does not overlap', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const state = game as unknown as {
+      mode: string; player: THREE.Vector3; fixtures: any[]; shoppers: any[]; carrying?: { id: string; qty: number; mesh: THREE.Group }
+      addShelfProducts: (product: typeof products[number], amount: number, fixture: any) => void
+      completeShoppingStop: (shopper: any) => void; placeCarriedProduct: () => void; refreshQueuePositions: () => void
+    }
+    state.mode = 'menu'
+    vi.spyOn(state, 'refreshQueuePositions').mockImplementation(() => undefined)
+    const shelf = state.fixtures.find(fixture => fixture.id === 'shelf')!
+    const chips = products.find(product => product.id === 'potato-chips')!
+    const bread = products.find(product => product.id === 'bread')!
+    state.addShelfProducts(chips, 2, shelf)
+    state.addShelfProducts(bread, 16, shelf)
+    chips.qty = 2
+    bread.qty = 16
+
+    const shopper = {
+      shoppingPlan: [{ id: bread.id, fixture: shelf }], shoppingIndex: 0,
+      profile: { personality: 'random', returnChance: 0, browseSeconds: 1 },
+      root: new THREE.Group(), items: [], basketProducts: [], basket: new THREE.Group(),
+      arms: [{ rotation: new THREE.Euler() }], lane: -3.4, queueSlot: -1,
+    }
+    state.shoppers.push(shopper)
+    state.completeShoppingStop(shopper)
+    expect(shelf.displayedProducts).toHaveLength(17)
+    expect(shelf.displayCount).toBe(17)
+    expect(bread.qty).toBe(15)
+
+    state.player.set(shelf.x, 0, shelf.z)
+    state.carrying = { id: bread.id, qty: 1, mesh: new THREE.Group() }
+    state.placeCarriedProduct()
+
+    expect(state.carrying.qty).toBe(0)
+    expect(shelf.displayCount).toBe(18)
+    const positions = shelf.displayedProducts.map((item: { mesh: THREE.Group }) => item.mesh.position.toArray().map(value => value.toFixed(3)).join(','))
+    expect(new Set(positions).size).toBe(18)
+  })
+
   it('toggles the shop board, routes shoppers around checkout fixtures, and shows purchased goods in baskets and on the counter', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', {

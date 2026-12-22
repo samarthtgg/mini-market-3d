@@ -314,6 +314,14 @@ export class Game {
 
  private fixtureDisplayCapacity(id:FixtureId):number{return id==='hatstand'?15:18}
  private positionShelfProduct(item:THREE.Group,fixture:PlacedFixture,slot:number):void{if(fixture.id==='hatstand'){const tier=Math.floor(slot/5),index=slot%5,angle=index*Math.PI*2/5;item.position.set(Math.cos(angle)*.48,[.48,1.03,1.58][tier],Math.sin(angle)*.48);item.rotation.y=-angle;item.scale.setScalar(.82);return}const columns=6,row=Math.floor(slot/columns),column=slot%columns;if(fixture.id==='produce'){item.position.set((column-(columns-1)/2)*.24,.73,(row-1)*.27)}else{const heights=fixture.id==='fridge'?[.44,.93,1.42]:[.29,.87,1.45],spacing=fixture.id==='fridge'?.3:.25;item.position.set((column-(columns-1)/2)*spacing,heights[Math.min(row,2)],fixture.id==='fridge'?.20:.14)}item.rotation.set(0,0,0)}
+ private reflowFixtureProducts(fixture:PlacedFixture):void{
+  for(let slot=0;slot<fixture.displayedProducts.length;slot++){
+   const mesh=fixture.displayedProducts[slot].mesh,animation=this.stockAnimations.find(item=>item.mesh===mesh),current=animation?mesh.position.clone():undefined
+   this.positionShelfProduct(mesh,fixture,slot)
+   if(animation&&current){animation.to.copy(mesh.position);mesh.position.copy(current)}
+  }
+  fixture.displayCount=fixture.displayedProducts.length
+ }
  private addShelfProducts(p:StockItem,amount:number,fixture:PlacedFixture):void{
   if(!this.fixtureAccepts(fixture,p))return
   const availableSlots=Math.max(0,this.fixtureDisplayCapacity(fixture.id)-fixture.displayedProducts.length)
@@ -602,6 +610,7 @@ export class Game {
    if(product){
     product.qty=Math.min(product.max,product.qty+1)
     if(stop&&this.fixtures.includes(stop.fixture)&&stop.fixture.displayCount<this.fixtureDisplayCapacity(stop.fixture.id)){
+     this.reflowFixtureProducts(stop.fixture)
      item.scale.setScalar(1);this.positionShelfProduct(item,stop.fixture,stop.fixture.displayedProducts.length);stop.fixture.mesh.add(item);stop.fixture.displayedProducts.push({id,mesh:item});stop.fixture.displayCount=stop.fixture.displayedProducts.length
     }else this.disposeProductMesh(item)
    }else this.disposeProductMesh(item)
@@ -641,8 +650,10 @@ export class Game {
    if(alternative){shopper.shoppingPlan[shopper.shoppingIndex]=alternative;this.stockReservations.set(alternative.id,(this.stockReservations.get(alternative.id)??0)+1);const approach=this.getFixtureApproachPoint(alternative.fixture,shopper.root.position);if(approach){shopper.timer=shopper.profile.browseSeconds*(.75+Math.random()*.65);this.setShopperTarget(shopper,approach.x,approach.z);this.toast(priceTooHigh?'That price is too high. Comparing a cheaper alternative.':'That shelf was empty. Checking a stocked alternative nearby.');this.publish();return}this.releaseReservation(alternative.id)}
   }else{
    const [display]=stop.fixture.displayedProducts.splice(displayIndex,1)
+   const stockAnimation=this.stockAnimations.find(animation=>animation.mesh===display.mesh)
+   if(stockAnimation){display.mesh.position.copy(stockAnimation.to);display.mesh.scale.setScalar(stockAnimation.scale);this.stockAnimations=this.stockAnimations.filter(animation=>animation!==stockAnimation)}
    stop.fixture.mesh.remove(display.mesh)
-   stop.fixture.displayCount=stop.fixture.displayedProducts.length
+   this.reflowFixtureProducts(stop.fixture)
    const inspected=display.mesh
    shopper.arms[0].rotation.x=-.72
    if(Math.random()<shopper.profile.returnChance){this.positionShelfProduct(inspected,stop.fixture,stop.fixture.displayedProducts.length);stop.fixture.mesh.add(inspected);stop.fixture.displayedProducts.push({id:product.id,mesh:inspected});stop.fixture.displayCount=stop.fixture.displayedProducts.length}
