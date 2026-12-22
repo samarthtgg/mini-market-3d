@@ -1008,24 +1008,16 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
  private updateShopStatusBoard():void{if(!this.shopBoardContext||!this.shopBoardTexture)return;const ctx=this.shopBoardContext,open=this.shopOpen;ctx.fillStyle=open?'#168252':'#b53632';ctx.fillRect(0,0,640,240);ctx.fillStyle='#fff8e9';ctx.textAlign='center';ctx.font='bold 104px system-ui';ctx.fillText(open?'OPEN':'CLOSED',320,132);ctx.font='bold 24px system-ui';ctx.fillText(open?'USE TO CLOSE  •  SWAGAT':'USE TO OPEN  •  SWAGAT',320,198);this.shopBoardTexture.needsUpdate=true}
  private makeSupplierComputer():void{const desk=box(1.7,.16,.78,'#78583e');desk.position.set(-11,.88,-10.2);this.scene.add(desk);for(const x of [-11.68,-10.32]){const leg=box(.12,.78,.12,'#5c4636');leg.position.set(x,.43,-10.2);this.scene.add(leg)}const monitor=box(.82,.56,.08,'#263c3b');monitor.position.set(-11,1.28,-10.38);this.scene.add(monitor);const screen=box(.69,.42,.025,'#58b8a0');screen.position.set(-11,1.3,-10.33);(screen.material as THREE.MeshStandardMaterial).emissive.set('#176b5b');(screen.material as THREE.MeshStandardMaterial).emissiveIntensity=.5;this.scene.add(screen);const keyboard=box(.62,.045,.25,'#283333');keyboard.position.set(-11,.99,-9.9);this.scene.add(keyboard);this.sign('SUPPLIER COMPUTER','Press USE to order stock',-11,2.18,-10.35,2.5,'#0d6255');this.obstacles.push({x:-11,z:-10.2,w:1.7,d:.8})}
  private loadExteriorEnvironment():void{
-  const houseX=-8.5,authoredHouseZ=23.05,houseZ=14.25
-  this.obstacles.push({x:houseX,z:houseZ,w:6.2,d:6.2},{x:2.9,z:23.05,w:4.45,d:5.0},{x:7.5,z:23.05,w:4.45,d:5.0},{x:12.1,z:23.05,w:4.15,d:5.0})
+  // The paved approach ends at the curb (z=26.5); the road spans z=26.5..38.5.
+  // Put the complete house-and-shop row on the far sidewalk, not in the market forecourt.
+  const streetShift=20,streetZ=23.05+streetShift
+  this.obstacles.push({x:-8.5,z:streetZ,w:6.2,d:5.0},{x:2.9,z:streetZ,w:4.45,d:5.0},{x:7.5,z:streetZ,w:4.45,d:5.0},{x:12.1,z:streetZ,w:4.15,d:5.0})
   const modelUrl=`${import.meta.env.BASE_URL}assets/models/mini-market-street.glb`
   new GLTFLoader().load(modelUrl,g=>{
    g.scene.name='blender-mini-market-street'
+   g.scene.position.z=streetShift
    g.scene.traverse(object=>{const mesh=object as THREE.Mesh;if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=true}})
-   // The Blender source keeps all buildings in one authored street row. Move the house to the
-   // far sidewalk and turn its facade toward the road without changing the storefronts.
-   const houseGroup=new THREE.Group()
-   houseGroup.name='house-opposite-side-of-road'
-   houseGroup.position.set(houseX,0,authoredHouseZ)
-   g.scene.add(houseGroup)
-   g.scene.updateMatrixWorld(true)
-   const houseParts:THREE.Object3D[]=[]
-   g.scene.traverse(object=>{if(object.name.startsWith('House ')||object.name==='Raised door panel')houseParts.push(object)})
-   for(const part of houseParts)houseGroup.attach(part)
-   houseGroup.position.set(houseX,0,houseZ)
-   houseGroup.rotation.y=Math.PI
+   // Keep every facade aimed toward the road; shift the house, all shops, and street trees together.
    this.scene.add(g.scene)
   },undefined,()=>{})
  }
