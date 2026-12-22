@@ -7,6 +7,7 @@ import type { Game, Snapshot } from './game/game'
 import { ITEMS_PER_CARTON, MAX_ORDER_CARTONS } from './game/catalog'
 import { TouchControls } from './ui/touch'
 import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
+import { productPhoto } from './ui/product-photo'
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -99,17 +100,15 @@ async function boot(): Promise<void> {
       const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
       const disabled = !!missingFixture
       const action = missingFixture ? `Needs ${requiredFixture === 'fridge' ? 'a fridge' : requiredFixture === 'produce' ? 'a produce stand' : 'a hatstand'}` : `Order ${initialCartons} box · ₹${cartonCost}`
-      const shape = product.form ?? 'box'
-      const initials = product.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+      const photo = productPhoto(product)
       return `<article class="product-card">
-        <div class="product-card-top"><span class="product-art" data-form="${escapeHTML(shape)}" style="--product-color:${escapeHTML(product.color)}"><b>${escapeHTML(initials)}</b></span><span class="stock-pill">${product.qty} displayed / ${product.max} shelf limit · ${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} (${incomingUnits} items) incoming</span></div>
+        <div class="product-card-top"><img class="product-photo" src="${escapeHTML(photo)}" alt="${escapeHTML(product.name)} product" loading="lazy" decoding="async"><div class="product-stock"><span class="stock-pill">${product.qty} in stock</span>${incomingCartons > 0 ? `<small class="product-incoming">${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} · ${incomingUnits} items incoming</small>` : ''}</div></div>
         <h4>${escapeHTML(product.name)}</h4><p class="product-meta">${escapeHTML(product.category)} · ${escapeHTML(product.unit ?? 'standard pack')}</p>
         <div class="product-prices"><span>Supplier item / box<strong>₹${product.cost} / ₹${cartonCost}</strong></span><span>Retail per item<strong>₹${product.price}</strong></span></div>
         <label style="display:block;margin:.6rem 0 .3rem;font-size:.8rem">Boxes to order<input data-order-cartons="${escapeHTML(product.id)}" type="number" inputmode="numeric" min="1" max="${MAX_ORDER_CARTONS}" step="1" value="${initialCartons}" ${missingFixture ? 'disabled' : ''} aria-label="Boxes to order for ${escapeHTML(product.name)}" style="display:block;width:100%;box-sizing:border-box;margin-top:.25rem;padding:.55rem"></label>
         <small>1 box = 1 carton = ${ITEMS_PER_CARTON} items · ₹${cartonCost} per box · max ${MAX_ORDER_CARTONS}</small>
         <button class="order-button" data-act="orderDelivery" data-id="${escapeHTML(product.id)}" data-carton-cost="${cartonCost}" data-max="${MAX_ORDER_CARTONS}" data-cash="${state.cash}" data-fixture-blocked="${missingFixture ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${action}</button>
         <small class="incoming-note" data-order-feedback>${missingFixture ? 'Requires matching display fixture' : `Current cash ₹${state.cash}. Total updates with the box count.`}</small>
-        ${incomingCartons ? `<small class="incoming-note">${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} hold ${incomingUnits} items; ${product.qty} are on shelves.</small>` : ''}
       </article>`
     }).join('')
   }
@@ -181,7 +180,8 @@ async function boot(): Promise<void> {
       const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
       const incomingUnits = pendingUnits + carriedUnits
       const incomingCartons = state.deliveries.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + state.dropped.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + (state.carrying?.id === product.id && state.carrying.qty > 0 ? 1 : 0)
-      return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail/item</small><small>Displayed: ${product.qty}/${product.max} items · In cartons: ${incomingCartons} boxes (${incomingUnits} items) · Total: ${product.qty + incomingUnits}/${product.max} items</small></span></div>`
+      const incomingLabel = incomingCartons > 0 ? ` · Incoming: ${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} (${incomingUnits} items)` : ''
+      return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail/item</small><small>In stock: ${product.qty} item${product.qty === 1 ? '' : 's'}${incomingLabel}</small></span></div>`
     }).join('')
 
     const computerPanel = root.querySelector<HTMLElement>('#computerPanel')!

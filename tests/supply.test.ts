@@ -416,6 +416,21 @@ describe('shop progression and supplier deliveries', () => {
     expect(new Set(positions).size).toBe(18)
   })
 
+  it('builds warm street lamps along both sides of the road', () => {
+    const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
+    vi.spyOn(GLTFLoader.prototype, 'load').mockImplementation(() => undefined as never)
+    const renderer = { shadowMapSize: 512, render: vi.fn() } as unknown as Renderer
+    const input = { move: { x: 0, y: 0 }, takeLook: () => ({ x: 0, y: 0 }), consume: () => false, held: () => false } as unknown as Input
+    const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
+    const lamps = game.scene.children.filter(object => object.userData.role === 'roadside-lamp')
+
+    expect(lamps).toHaveLength(6)
+    expect(lamps.filter(lamp => lamp.position.x < 0)).toHaveLength(3)
+    expect(lamps.filter(lamp => lamp.position.x > 0)).toHaveLength(3)
+    for (const lamp of lamps) expect(lamp.getObjectByName('roadside-lamp-light')).toBeInstanceOf(THREE.PointLight)
+  })
+
   it('toggles the shop board, routes shoppers around checkout fixtures, and shows purchased goods in baskets and on the counter', () => {
     const context = { fillStyle: '', font: '', textAlign: '', fillRect: vi.fn(), fillText: vi.fn() }
     Object.defineProperty(globalThis, 'document', {
