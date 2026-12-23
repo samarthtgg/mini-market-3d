@@ -200,7 +200,7 @@ async function boot(): Promise<void> {
     root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
-    carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : state.carryingFixture === 'decoration' ? 'PLACE' : 'THROW'
+    carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : state.carryingFixture === 'decoration' ? 'DISCARD DECOR' : 'THROW'
     root.querySelector<HTMLButtonElement>('[data-touch="interact"]')!.textContent = state.carryingFixture ? 'PLACE' : state.cartonBinNearby ? 'RECYCLE CARTON' : 'SCAN / USE'
     const fridgeAction = root.querySelector<HTMLButtonElement>('#fridgeAction')!
     fridgeAction.classList.toggle('hidden', !state.fridgeNearby)
