@@ -948,8 +948,14 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
  private fixtureLabel(title:string,subtitle:string,color:string):THREE.Mesh{const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=320;const ctx=canvas.getContext('2d')!;ctx.fillStyle=color;ctx.fillRect(0,0,512,160);ctx.fillStyle='#fff8e9';ctx.textAlign='center';ctx.font='900 88px system-ui';ctx.shadowColor='#102b26';ctx.shadowBlur=8;ctx.fillText(title,512,132,968);ctx.shadowBlur=0;ctx.font='700 46px system-ui';ctx.fillText(subtitle,512,244,968);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;return new THREE.Mesh(new THREE.PlaneGeometry(1.5,.48),new THREE.MeshStandardMaterial({map:texture,emissive:'#ffffff',emissiveMap:texture,emissiveIntensity:.72,roughness:.75,side:THREE.DoubleSide}))}
  private makeDecorationMesh(id:DecorId):THREE.Group{
   const root=new THREE.Group();
-  const material=(color:string,roughness=.58,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
-  const physical=(color:string,roughness=.24,metalness=.05,clearcoat=.8)=>new THREE.MeshPhysicalMaterial({color,roughness,metalness,clearcoat,clearcoatRoughness:.16});
+  // A subtle reusable micro-grain normal-height map gives wood, stone, ceramic and fabric
+  // surfaces tactile detail without adding extra geometry or a large texture download.
+  const grainCanvas=document.createElement('canvas');grainCanvas.width=128;grainCanvas.height=128;
+  const grainContext=grainCanvas.getContext('2d')!;const grainPixels=grainContext.createImageData(128,128);
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4;const wave=Math.sin(x*.31+Math.sin(y*.17)*2)*7;const noise=((x*17+y*31+x*y*7)%29)-14;const value=Math.max(0,Math.min(255,128+wave+noise));grainPixels.data[i]=value;grainPixels.data[i+1]=value;grainPixels.data[i+2]=value;grainPixels.data[i+3]=255}
+  grainContext.putImageData(grainPixels,0,0);const grainMap=new THREE.CanvasTexture(grainCanvas);grainMap.wrapS=THREE.RepeatWrapping;grainMap.wrapT=THREE.RepeatWrapping;grainMap.repeat.set(2,2);grainMap.anisotropy=8;
+  const material=(color:string,roughness=.58,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness,bumpMap:grainMap,bumpScale:roughness>.7?.026:.012});
+  const physical=(color:string,roughness=.24,metalness=.05,clearcoat=.8)=>new THREE.MeshPhysicalMaterial({color,roughness,metalness,clearcoat,clearcoatRoughness:.16,bumpMap:grainMap,bumpScale:.009});
   const add=(geometry:THREE.BufferGeometry,mat:THREE.Material,x=0,y=0,z=0,parent:THREE.Group=root)=>{const mesh=new THREE.Mesh(geometry,mat);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh};
   const box=(w:number,h:number,d:number,color:string,x=0,y=0,z=0,rough=.58,metal=0)=>add(new THREE.BoxGeometry(w,h,d),material(color,rough,metal),x,y,z);
   const cyl=(rt:number,rb:number,h:number,color:string,x=0,y=0,z=0,segments=32,rough=.55,metal=0)=>add(new THREE.CylinderGeometry(rt,rb,h,segments),material(color,rough,metal),x,y,z);
