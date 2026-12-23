@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { productCatalog } from '../src/game/catalog'
-import { decorCatalog } from '../src/game/game'
+import { DAY_NIGHT, decorCatalog, isNightAt } from '../src/game/game'
 import { productPhoto } from '../src/ui/product-photo'
 
 describe('supermarket supplier catalog', () => {
@@ -36,6 +36,17 @@ describe('supermarket supplier catalog', () => {
       expect(item.name.trim().length).toBeGreaterThan(0)
       expect(item.cost).toBeGreaterThan(0)
     }
+  })
+
+  it('runs a 15 minute day and 15 minute night cycle', () => {
+    expect(DAY_NIGHT.daySeconds).toBe(900)
+    expect(DAY_NIGHT.nightSeconds).toBe(900)
+    expect(DAY_NIGHT.cycleSeconds).toBe(1800)
+    expect(isNightAt(0)).toBe(false)
+    expect(isNightAt(899.99)).toBe(false)
+    expect(isNightAt(900)).toBe(true)
+    expect(isNightAt(1799.99)).toBe(true)
+    expect(isNightAt(1800)).toBe(false)
   })
 
   it('creates distinct product packshot thumbnails with readable SKU names', () => {

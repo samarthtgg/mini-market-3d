@@ -119,7 +119,7 @@ async function boot(): Promise<void> {
     shortage.classList.toggle('hidden', !state.shortage)
     shortage.textContent = state.shortage ? `there is shortage of ${state.shortage.name} product` : ''
     root.querySelector('#cash')!.textContent = state.cash.toLocaleString('en-IN')
-    root.querySelector<HTMLElement>('#dayCounter')!.textContent = `DAY ${state.day}`
+    root.querySelector<HTMLElement>('#dayCounter')!.textContent = `DAY ${state.day} · ${state.isNight ? 'NIGHT' : 'DAY'}`
     root.querySelector<HTMLElement>('#electricityStatus')!.textContent = state.electricityDebt ? `Electricity ₹10/day · ₹${state.electricityDebt} outstanding` : 'Electricity ₹10/day · paid'
     root.querySelector<HTMLElement>('#cleanlinessStatus')!.textContent = state.waste ? `Waste: ${state.waste} · Customers may decrease` : 'Waste: 0 · Store clean'
     root.querySelector('#revenue')!.textContent = state.revenue.toLocaleString('en-IN')

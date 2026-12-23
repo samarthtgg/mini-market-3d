@@ -4,6 +4,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 export type GameSave = {
   version: 1
   day?: number
+  dayElapsed?: number
   electricityDebt?: number
   cash: number
   revenue: number
@@ -38,6 +39,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
     return {
       version: 1,
       day: Math.max(1, Math.min(100000, integer(data.day, 1))),
+      dayElapsed: Math.max(0, Math.min(1799, finite(data.dayElapsed))),
       electricityDebt: Math.min(1_000_000_000, integer(data.electricityDebt)),
       cash: Math.max(0, Math.min(1_000_000_000, finite(data.cash, 250))),
       revenue: integer(data.revenue),
