@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { productCatalog } from '../src/game/catalog'
+import { decorCatalog } from '../src/game/game'
 import { productPhoto } from '../src/ui/product-photo'
 
 describe('supermarket supplier catalog', () => {
@@ -14,6 +15,26 @@ describe('supermarket supplier catalog', () => {
       expect(product.max).toBeGreaterThanOrEqual(product.qty)
       expect(product.form).toBeTruthy()
       expect(product.unit).toBeTruthy()
+    }
+  })
+
+  it('keeps the 20 original decorations and adds 10 distinct light styles with quality-tier prices', () => {
+    expect(decorCatalog).toHaveLength(30)
+    expect(new Set(decorCatalog.map(item => item.id)).size).toBe(30)
+    expect(decorCatalog.slice(0, 20).map(item => item.id)).toEqual([
+      'potted-palm', 'hanging-ferns', 'flower-vase', 'welcome-rug', 'checkout-runner-rug',
+      'floor-lamp', 'pendant-light', 'fairy-lights', 'wall-clock', 'framed-art', 'offer-poster',
+      'chalkboard-menu', 'wooden-bench', 'round-plant-stand', 'hanging-bunting', 'window-decals',
+      'mini-fountain', 'aquarium-table', 'mascot-statue', 'festival-marigold-garland',
+    ])
+    const lightTier = ['led-cove-strip', 'festival-string-lights', 'warm-fairy-curtain', 'paper-lantern-string', 'neon-open-sign', 'track-spotlights', 'arc-floor-lamp', 'glowing-wall-sign', 'cluster-pendant-lamps', 'crystal-chandelier']
+    expect(decorCatalog.slice(20).map(item => item.id)).toEqual(lightTier)
+    const lightPrices = lightTier.map(id => decorCatalog.find(item => item.id === id)!.cost)
+    expect(lightPrices).toEqual([...lightPrices].sort((a, b) => a - b))
+    expect(new Set(lightPrices).size).toBe(10)
+    for (const item of decorCatalog) {
+      expect(item.name.trim().length).toBeGreaterThan(0)
+      expect(item.cost).toBeGreaterThan(0)
     }
   })
 
