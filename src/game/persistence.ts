@@ -18,6 +18,7 @@ export type GameSave = {
   carrying: { id: string; qty: number; opened?: boolean } | null
   dropped: { id: string; qty: number; x: number; z: number; opened?: boolean }[]
   carryingFixture: string | null
+  decorations?: { id:string; x:number; z:number; yaw:number }[]
 }
 
 export const GAME_SAVE_KEY = 'marketday.game.v1'
@@ -66,6 +67,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       carrying: record(data.carrying) && typeof data.carrying.id === 'string' && typeof data.carrying.qty === 'number' && Number.isInteger(data.carrying.qty) && data.carrying.qty >= 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,data.carrying.qty), opened: data.carrying.opened === true } : null,
       dropped: list(data.dropped).flatMap(item => typeof item.id === 'string' && typeof item.qty === 'number' && Number.isInteger(item.qty) && item.qty >= 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, item.qty), x: finite(item.x), z: finite(item.z), opened: item.opened === true }] : []),
       carryingFixture: data.carryingFixture === 'shelf' || data.carryingFixture === 'fridge' || data.carryingFixture === 'produce' ? data.carryingFixture : null,
+      decorations: list(data.decorations).flatMap(item => typeof item.id === 'string' && typeof item.x === 'number' && typeof item.z === 'number' ? [{id:item.id.slice(0,64),x:Math.max(-14,Math.min(14,finite(item.x))),z:Math.max(-14.7,Math.min(13.2,finite(item.z))),yaw:finite(item.yaw)}] : []),
     }
   } catch {
     return null
