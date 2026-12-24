@@ -18,6 +18,6 @@ jobs:
           git config user.email "freebuff@users.noreply.github.com"
           for f in patch/chunk_*; do cat "$f"; done | tr -d '\n' | base64 -d | xz -d > /tmp/change.patch
           git checkout -B house-apply
-          git apply --index /tmp/change.patch
+          git apply --index --unidiff-zero /tmp/change.patch
           git commit -m "Move switchboard beside entrance; add enterable house with needs, food, wash and sleep"
           git push --force origin house-apply
