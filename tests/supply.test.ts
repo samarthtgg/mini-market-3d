@@ -425,9 +425,9 @@ describe('shop progression and supplier deliveries', () => {
     const game = new Game(renderer, input, { play: vi.fn() } as unknown as Audio, () => undefined, vi.fn())
     const lamps = game.scene.children.filter(object => object.userData.role === 'roadside-lamp')
 
-    expect(lamps).toHaveLength(6)
-    expect(lamps.filter(lamp => lamp.position.x < 0)).toHaveLength(3)
-    expect(lamps.filter(lamp => lamp.position.x > 0)).toHaveLength(3)
+    expect(lamps).toHaveLength(14)
+    expect(lamps.filter(lamp => lamp.position.x < 0)).toHaveLength(7)
+    expect(lamps.filter(lamp => lamp.position.x > 0)).toHaveLength(7)
     for (const lamp of lamps) expect(lamp.getObjectByName('roadside-lamp-light')).toBeInstanceOf(THREE.PointLight)
   })
 
