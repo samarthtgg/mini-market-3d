@@ -76,7 +76,14 @@ async function boot(): Promise<void> {
   const pricingTiers = ['loss', 'maintain', 'profit', 'very-high'] as const
   const pricingLabels = ['Loss', 'Maintain', 'Profit', 'Very High']
 
+  const nodeCache = new Map<string, HTMLElement>()
+  const q = <T extends HTMLElement>(selector: string): T => { let node = nodeCache.get(selector); if (!node) { node = root.querySelector<T>(selector)!; nodeCache.set(selector, node) } return node as T }
+  const textCache = new Map<string, string>()
+  const setText = (selector: string, value: string) => { if (textCache.get(selector) !== value) { textCache.set(selector, value); q(selector).textContent = value } }
+  let lastCatalogKey = '', lastCheckoutKey = '', lastInventoryKey = '', lastPricingKey = '', lastDecorKey = '', lastFixtureKey = ''
+  const catalogSignature = (state: Snapshot) => JSON.stringify([state.stock.map(p => [p.id, p.qty, p.price, p.tier]), state.deliveries, state.dropped, state.carrying, state.cash, state.fixtures.filter(f => f.placed).map(f => f.id)])
   const renderCatalog = (state: Snapshot) => {
+    lastCatalogKey = catalogSignature(state)
     const categories = ['All', ...new Set(state.stock.map(product => product.category))]
     if (!categories.includes(catalogCategory)) catalogCategory = 'All'
     const filterRoot = root.querySelector<HTMLElement>('#catalogFilters')!
@@ -115,46 +122,55 @@ async function boot(): Promise<void> {
 
   const update = (state: Snapshot) => {
     snap = state
-    const shortage = root.querySelector<HTMLElement>('#shortageAlert')!
+    const shortage = q<HTMLElement>('#shortageAlert')
     shortage.classList.toggle('hidden', !state.shortage)
-    shortage.textContent = state.shortage ? `there is shortage of ${state.shortage.name} product` : ''
-    root.querySelector('#cash')!.textContent = state.cash.toLocaleString('en-IN')
-    root.querySelector<HTMLElement>('#dayCounter')!.textContent = `DAY ${state.day} · ${state.isNight ? 'NIGHT' : 'DAY'}`
-    root.querySelector<HTMLElement>('#dayClock')!.textContent = state.clock
-    root.querySelector<HTMLElement>('#electricityStatus')!.textContent = state.electricityDebt ? `Electricity ₹10/day · ₹${state.electricityDebt} outstanding` : 'Electricity ₹10/day · paid'
-    root.querySelector<HTMLElement>('#cleanlinessStatus')!.textContent = state.waste ? `Waste: ${state.waste} · Customers may decrease` : 'Waste: 0 · Store clean'
-    root.querySelector('#revenue')!.textContent = state.revenue.toLocaleString('en-IN')
-    root.querySelector('#served')!.textContent = String(state.served)
-    root.querySelector('#level')!.textContent = String(state.level)
+    setText('#shortageAlert', state.shortage ? `there is shortage of ${state.shortage.name} product` : '')
+    setText('#cash', state.cash.toLocaleString('en-IN'))
+    setText('#dayCounter', `DAY ${state.day} · ${state.isNight ? 'NIGHT' : 'DAY'}`)
+    setText('#dayClock', state.clock)
+    setText('#electricityStatus', state.electricityDebt ? `Electricity ₹10/day · ₹${state.electricityDebt} outstanding` : 'Electricity ₹10/day · paid')
+    setText('#cleanlinessStatus', state.waste ? `Waste: ${state.waste} · Customers may decrease` : 'Waste: 0 · Store clean')
+    setText('#revenue', state.revenue.toLocaleString('en-IN'))
+    setText('#served', String(state.served))
+    setText('#level', String(state.level))
     const needLabels = { hunger: 'Hunger', thirst: 'Thirst', energy: 'Energy', hygiene: 'Hygiene' } as const
     for (const key of ['hunger', 'thirst', 'energy', 'hygiene'] as const) {
-      const value = Math.max(0, Math.min(100, state.needs[key])), row = root.querySelector<HTMLElement>(`.need[data-need="${key}"]`)!, bar = root.querySelector<HTMLElement>(`#need-${key}`)!
-      bar.style.width = `${value}%`
-      row.classList.toggle('is-low', value < 25)
-      row.classList.toggle('is-mid', value >= 25 && value < 50)
-      row.title = `${needLabels[key]}: ${Math.round(value)}%`
-      row.setAttribute('aria-label', `${needLabels[key]} ${Math.round(value)} percent`)
+      const value = Math.max(0, Math.min(100, state.needs[key])), row = q<HTMLElement>(`.need[data-need="${key}"]`), bar = q<HTMLElement>(`#need-${key}`), rounded = Math.round(value)
+      if (row.dataset.pct !== String(rounded)) {
+        row.dataset.pct = String(rounded)
+        bar.style.width = `${value}%`
+        row.classList.toggle('is-low', value < 25)
+        row.classList.toggle('is-mid', value >= 25 && value < 50)
+        row.title = `${needLabels[key]}: ${rounded}%`
+        row.setAttribute('aria-label', `${needLabels[key]} ${rounded} percent`)
+      }
     }
     for (const cameraButton of root.querySelectorAll<HTMLButtonElement>('[data-act="camera"]')) cameraButton.textContent = state.camera === 'third' ? 'FIRST PERSON' : 'THIRD PERSON'
-    const shopToggle = root.querySelector<HTMLButtonElement>('[data-act="shopToggle"]')!
+    const shopToggle = q<HTMLButtonElement>('[data-act="shopToggle"]')
     shopToggle.textContent = state.shopOpen ? 'CLOSE' : 'OPEN'
     shopToggle.setAttribute('aria-label', state.shopOpen ? 'Close shop' : 'Open shop')
     shopToggle.title = state.shopOpen ? 'Close shop' : 'Open shop'
     shopToggle.classList.toggle('shop-open', state.shopOpen)
-    root.querySelector('#staff')!.textContent = String(state.staff)
-    root.querySelector('#storeLevel')!.textContent = String(state.level)
-    const cashierShift = root.querySelector<HTMLElement>('#cashierShift')!
-    const cashierRent = root.querySelector<HTMLButtonElement>('#cashierRent')!
+    setText('#staff', String(state.staff))
+    setText('#storeLevel', String(state.level))
+    const cashierShift = q<HTMLElement>('#cashierShift')
+    const cashierRent = q<HTMLButtonElement>('#cashierRent')
     const cashierActive = state.cashierSeconds > 0
-    cashierShift.textContent = cashierActive ? `CASHIER ON SHIFT · ${formatLease(state.cashierSeconds)} remaining · serving the checkout` : 'No cashier rented · ₹600 buys one hour'
+    const cashierText = cashierActive ? `CASHIER ON SHIFT · ${formatLease(state.cashierSeconds)} remaining · serving the checkout` : 'No cashier rented · ₹600 buys one hour'
+    if (cashierShift.textContent !== cashierText) cashierShift.textContent = cashierText
     cashierShift.classList.toggle('is-active', cashierActive)
     cashierRent.disabled = cashierActive || state.cash < 600
-    cashierRent.querySelector('span')!.textContent = cashierActive ? 'Cashier currently on shift' : 'Rent cashier · 1 hour'
-    cashierRent.querySelector('b')!.textContent = cashierActive ? 'ACTIVE' : '₹600'
-    root.querySelector('#expandCost')!.textContent = state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`
-    root.querySelector<HTMLElement>('#prompt')!.textContent = state.prompt || 'Go to a checkout and press E to scan a basket'
-    root.querySelector<HTMLElement>('#order')!.textContent = state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : ''
-    const checkoutPanel = root.querySelector<HTMLElement>('#checkoutPanel')!
+    const rentLabel = cashierActive ? 'Cashier currently on shift' : 'Rent cashier · 1 hour'
+    if (cashierRent.querySelector('span')!.textContent !== rentLabel) cashierRent.querySelector('span')!.textContent = rentLabel
+    const rentBadge = cashierActive ? 'ACTIVE' : '₹600'
+    if (cashierRent.querySelector('b')!.textContent !== rentBadge) cashierRent.querySelector('b')!.textContent = rentBadge
+    setText('#expandCost', state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`)
+    setText('#prompt', state.prompt || 'Go to a checkout and press E to scan a basket')
+    setText('#order', state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : '')
+    const checkoutPanel = q<HTMLElement>('#checkoutPanel')
+    const checkoutKey = JSON.stringify([state.checkout, state.checkout?.stage === 'scanning' ? state.order : ''])
+    if (checkoutKey !== lastCheckoutKey) {
+    lastCheckoutKey = checkoutKey
     if (!state.checkout) {
       checkoutPanel.classList.add('hidden')
       checkoutPanel.innerHTML = ''
@@ -178,6 +194,7 @@ async function boot(): Promise<void> {
       const keys = ['1','2','3','4','5','6','7','8','9','clear','0','.']
       checkoutPanel.innerHTML = `<strong>POS CARD READER · EXACT TOTAL ₹${state.checkout.total.toFixed(2)}</strong><div class="pos-terminal"><small>ENTER SALE AMOUNT</small><b>₹${state.checkout.cardEntry || '0.00'}</b></div><label for="paymentAmount">Amount on terminal</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" value="${escapeHTML(state.checkout.cardEntry)}" aria-label="Card payment amount"><div class="pos-keypad" aria-label="POS numeric keypad">${keys.map(key => `<button type="button" data-act="cardKey" data-key="${key}">${key === 'clear' ? 'CLR' : key}</button>`).join('')}<button type="button" data-act="cardKey" data-key="backspace" aria-label="Backspace">⌫</button></div><button type="button" data-act="submitPayment" data-payment-confirm="card">ENTER · CHARGE ₹${state.checkout.total.toFixed(2)}</button><small>Type the exact sale total, then press ENTER. The card is charged only at the total shown.</small>`
     }
+    }
     const checkoutVisible = !checkoutPanel.classList.contains('hidden')
     root.querySelector<HTMLElement>('.controls')!.classList.toggle('checkout-active', checkoutVisible)
     if (checkoutVisible !== checkoutWasVisible) {
@@ -185,7 +202,10 @@ async function boot(): Promise<void> {
       if (checkoutVisible) input.unlockPointer()
       else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
     }
-    root.querySelector('#inventoryRows')!.innerHTML = state.stock.map(product => {
+    const inventoryKey = JSON.stringify([state.stock.map(product => [product.id, product.qty, product.price, product.tier]), state.deliveries, state.dropped, state.carrying])
+    if (inventoryKey !== lastInventoryKey) {
+      lastInventoryKey = inventoryKey
+      q('#inventoryRows').innerHTML = state.stock.map(product => {
       const pendingUnits = state.deliveries.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0) + state.dropped.filter(delivery => delivery.id === product.id).reduce((sum, delivery) => sum + delivery.qty, 0)
       const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
       const incomingUnits = pendingUnits + carriedUnits
@@ -193,11 +213,13 @@ async function boot(): Promise<void> {
       const incomingLabel = incomingCartons > 0 ? ` · Incoming: ${incomingCartons} box${incomingCartons === 1 ? '' : 'es'} (${incomingUnits} items)` : ''
       return `<div class="stock-row"><span><b>${product.name}</b><small>${product.category} · ₹${product.price} retail/item</small><small>In stock: ${product.qty} item${product.qty === 1 ? '' : 's'}${incomingLabel}</small></span></div>`
     }).join('')
+    }
 
-    const computerPanel = root.querySelector<HTMLElement>('#computerPanel')!
+    const computerPanel = q<HTMLElement>('#computerPanel')
     computerPanel.classList.toggle('hidden', !state.computerOpen)
-    if (state.computerOpen) root.querySelector<HTMLElement>('#panel')!.classList.add('hidden')
+    if (state.computerOpen) q('#panel').classList.add('hidden')
     if (state.computerOpen !== computerWasOpen) {
+      if (state.computerOpen) { lastCatalogKey = ''; lastPricingKey = ''; lastDecorKey = ''; lastFixtureKey = '' }
       if (state.computerOpen) input.unlockPointer()
       else input.lockPointer()
       computerWasOpen = state.computerOpen
@@ -207,7 +229,7 @@ async function boot(): Promise<void> {
     const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
     const fixtureCarry = state.fixtures.find(fixture => fixture.id === state.carryingFixture)?.name
     const carriedDescription = state.carrying?.qty === 0 ? 'Holding an empty carton — return it to the green outside bin.' : carriedName ? `Carrying one ${carriedName} carton · ${state.carrying!.qty} of ${ITEMS_PER_CARTON} items left.` : undefined
-    root.querySelector('#deliveryStatus')!.textContent = `${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`
+    setText('#deliveryStatus', `${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`)
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
     carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : state.carryingFixture === 'decoration' ? 'DISCARD DECOR' : 'THROW'
@@ -216,15 +238,27 @@ async function boot(): Promise<void> {
     fridgeAction.classList.toggle('hidden', !state.fridgeNearby)
     fridgeAction.textContent = state.fridgeOpen ? 'CLOSE FRIDGE' : 'OPEN FRIDGE'
     root.querySelector<HTMLElement>('#rotateAction')!.classList.toggle('hidden', !state.carryingFixture)
-    renderCatalog(state)
-    const pricingRows = root.querySelector<HTMLElement>('#pricingRows')!, focusedPriceId = (document.activeElement as HTMLElement|null)?.dataset.priceId
-    if (focusedPriceId) { for (const input of pricingRows.querySelectorAll<HTMLInputElement>('[data-price-id]')) { const product=state.stock.find(item=>item.id===input.dataset.priceId); if(!product)continue; const value=pricingTiers.indexOf(product.tier??'maintain'),row=input.closest('.pricing-row'); input.value=String(value); row?.querySelector<HTMLElement>('.tier-label') && (row.querySelector<HTMLElement>('.tier-label')!.textContent=pricingLabels[value]); const price=row?.querySelector('span b')?.nextElementSibling; if(price)price.textContent=`₹${product.price} retail · ${pricingLabels[value]}` } } else pricingRows.innerHTML = state.stock.filter(product => product.qty > 0).map(product => { const tier = product.tier ?? 'maintain'; const value = pricingTiers.indexOf(tier); return `<label class="pricing-row"><span><b>${escapeHTML(product.name)}</b><small>₹${product.price} retail · ${pricingLabels[value]}</small></span><span class="price-slider"><input type="range" min="0" max="3" step="1" value="${value}" data-price-id="${escapeHTML(product.id)}" aria-label="Price tier for ${escapeHTML(product.name)}"><small>Loss · Maintain · Profit · Very High</small></span><small class="tier-label">${pricingLabels[value]}</small></label>` }).join('') || '<p class="catalog-empty">Restock products before setting retail prices.</p>'
-    root.querySelector('#decorationRows')!.innerHTML = state.decorations.map(item => { const disabled = !!state.carrying || !!state.carryingFixture || state.cash < item.cost; const icons:Record<string,string> = {'potted-palm':'🌴','hanging-ferns':'🪴','flower-vase':'🌷','welcome-rug':'🧶','checkout-runner-rug':'🧵','floor-lamp':'💡','pendant-light':'✨','fairy-lights':'🎇','wall-clock':'🕰️','framed-art':'🖼️','offer-poster':'🏷️','chalkboard-menu':'🪧','wooden-bench':'🪑','round-plant-stand':'🪴','hanging-bunting':'🎏','window-decals':'🌟','mini-fountain':'⛲','aquarium-table':'🐠','mascot-statue':'🗿','festival-marigold-garland':'🌼','led-cove-strip':'🌈','festival-string-lights':'🎆','warm-fairy-curtain':'✨','paper-lantern-string':'🏮','neon-open-sign':'💗','track-spotlights':'🔦','arc-floor-lamp':'🛋️','glowing-wall-sign':'🪧','cluster-pendant-lamps':'💡','crystal-chandelier':'💎','wall-sconce-light':'🪔','twin-wall-sconce':'💡','triple-wall-sconce':'🔆','wall-floodlight':'🔦','mega-wall-floodlight':'☀️'}; return `<article class="decoration-card"><div class="decoration-art" aria-hidden="true">${icons[item.id] ?? '✦'}</div><div class="decoration-info"><b>${escapeHTML(item.name)}</b><small>Placed in store: ${item.placed}</small><strong>₹${item.cost}</strong></div><button data-act="buyDecoration" data-id="${escapeHTML(item.id)}" ${disabled?'disabled':''}>${state.cash < item.cost ? 'Need more cash' : state.carrying || state.carryingFixture ? 'Hands full' : 'Buy & place'}</button></article>` }).join('')
-    root.querySelector('#fixtureRows')!.innerHTML = state.fixtures.map(fixture => {
-      const busy = !!state.carrying || !!state.carryingFixture
-      const disabled = busy || state.cash < fixture.cost
-      return `<div class="supplier-row"><span><b>${fixture.name}</b><small>Placed: ${fixture.placed} · position anywhere in the shop</small></span><button data-act="buyFixture" data-id="${fixture.id}" ${disabled ? 'disabled' : ''}>${busy ? 'Hands full' : `Buy · ₹${fixture.cost}`}</button></div>`
-    }).join('')
+    if (state.computerOpen) { const catalogKey = catalogSignature(state); if (catalogKey !== lastCatalogKey) renderCatalog(state) }
+    const pricingKey = JSON.stringify(state.stock.filter(product => product.qty > 0).map(product => [product.id, product.price, product.tier]))
+    if (state.computerOpen && pricingKey !== lastPricingKey) {
+      lastPricingKey = pricingKey
+      const pricingRows = q<HTMLElement>('#pricingRows'), focusedPriceId = (document.activeElement as HTMLElement|null)?.dataset.priceId
+      if (focusedPriceId) { for (const input of pricingRows.querySelectorAll<HTMLInputElement>('[data-price-id]')) { const product=state.stock.find(item=>item.id===input.dataset.priceId); if(!product)continue; const value=pricingTiers.indexOf(product.tier??'maintain'),row=input.closest('.pricing-row'); input.value=String(value); row?.querySelector<HTMLElement>('.tier-label') && (row.querySelector<HTMLElement>('.tier-label')!.textContent=pricingLabels[value]); const price=row?.querySelector('span b')?.nextElementSibling; if(price)price.textContent=`₹${product.price} retail · ${pricingLabels[value]}` } } else pricingRows.innerHTML = state.stock.filter(product => product.qty > 0).map(product => { const tier = product.tier ?? 'maintain'; const value = pricingTiers.indexOf(tier); return `<label class="pricing-row"><span><b>${escapeHTML(product.name)}</b><small>₹${product.price} retail · ${pricingLabels[value]}</small></span><span class="price-slider"><input type="range" min="0" max="3" step="1" value="${value}" data-price-id="${escapeHTML(product.id)}" aria-label="Price tier for ${escapeHTML(product.name)}"><small>Loss · Maintain · Profit · Very High</small></span><small class="tier-label">${pricingLabels[value]}</small></label>` }).join('') || '<p class="catalog-empty">Restock products before setting retail prices.</p>'
+    }
+    const decorKey = JSON.stringify([state.cash, !!state.carrying, !!state.carryingFixture, state.decorations.map(d => d.placed)])
+    if (state.computerOpen && decorKey !== lastDecorKey) {
+      lastDecorKey = decorKey
+          q('#decorationRows').innerHTML = state.decorations.map(item => { const disabled = !!state.carrying || !!state.carryingFixture || state.cash < item.cost; const icons:Record<string,string> = {'potted-palm':'🌴','hanging-ferns':'🪴','flower-vase':'🌷','welcome-rug':'🧶','checkout-runner-rug':'🧵','floor-lamp':'💡','pendant-light':'✨','fairy-lights':'🎇','wall-clock':'🕰️','framed-art':'🖼️','offer-poster':'🏷️','chalkboard-menu':'🪧','wooden-bench':'🪑','round-plant-stand':'🪴','hanging-bunting':'🎏','window-decals':'🌟','mini-fountain':'⛲','aquarium-table':'🐠','mascot-statue':'🗿','festival-marigold-garland':'🌼','led-cove-strip':'🌈','festival-string-lights':'🎆','warm-fairy-curtain':'✨','paper-lantern-string':'🏮','neon-open-sign':'💗','track-spotlights':'🔦','arc-floor-lamp':'🛋️','glowing-wall-sign':'🪧','cluster-pendant-lamps':'💡','crystal-chandelier':'💎','wall-sconce-light':'🪔','twin-wall-sconce':'💡','triple-wall-sconce':'🔆','wall-floodlight':'🔦','mega-wall-floodlight':'☀️'}; return `<article class="decoration-card"><div class="decoration-art" aria-hidden="true">${icons[item.id] ?? '✦'}</div><div class="decoration-info"><b>${escapeHTML(item.name)}</b><small>Placed in store: ${item.placed}</small><strong>₹${item.cost}</strong></div><button data-act="buyDecoration" data-id="${escapeHTML(item.id)}" ${disabled?'disabled':''}>${state.cash < item.cost ? 'Need more cash' : state.carrying || state.carryingFixture ? 'Hands full' : 'Buy & place'}</button></article>` }).join('')
+    }
+    const fixtureKey = JSON.stringify([state.cash, !!state.carrying, !!state.carryingFixture, state.fixtures.map(f => [f.id, f.placed])])
+    if (state.computerOpen && fixtureKey !== lastFixtureKey) {
+      lastFixtureKey = fixtureKey
+          q('#fixtureRows').innerHTML = state.fixtures.map(fixture => {
+        const busy = !!state.carrying || !!state.carryingFixture
+        const disabled = busy || state.cash < fixture.cost
+        return `<div class="supplier-row"><span><b>${fixture.name}</b><small>Placed: ${fixture.placed} · position anywhere in the shop</small></span><button data-act="buyFixture" data-id="${fixture.id}" ${disabled ? 'disabled' : ''}>${busy ? 'Hands full' : `Buy · ₹${fixture.cost}`}</button></div>`
+          }).join('')
+    }
   }
 
   const [{ Game: GameClass }, { Renderer, suggestQuality }] = await Promise.all([import('./game/game'), import('./engine/renderer')])

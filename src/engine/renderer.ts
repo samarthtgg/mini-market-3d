@@ -8,15 +8,15 @@ import type { Quality } from './save'
 type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
   low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
-  medium: { pixelRatio: 1.75, shadows: true, shadowMap: 2048, bloom: false, antialias: true },
-  high: { pixelRatio: 2.25, shadows: true, shadowMap: 4096, bloom: true, antialias: true },
+  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
+  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
-  if (coarse) return 'medium'
+  if (coarse) return 'low'
   if (cores <= 4) return 'medium'
   return 'high'
 }
@@ -39,7 +39,7 @@ export class Renderer {
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
     this.gl.toneMappingExposure = 1.08
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap
+    this.gl.shadowMap.type = THREE.PCFShadowMap
     this.applyQuality(quality)
     window.addEventListener('resize', () => this.resize())
   }
