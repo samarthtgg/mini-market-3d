@@ -13,13 +13,15 @@ export type GameSave = {
   shopOpen: boolean
   player: { x: number; z: number; yaw: number; avatarYaw: number; pitch: number; camera: 'first' | 'third' }
   stock: { id: string; qty: number; price: number; tier: PricingTier }[]
-  fixtures: { id: string; x: number; z: number; yaw: number; products: string[] }[]
+  fixtures: { id: string; x: number; z: number; yaw: number; products: string[]; house?: boolean }[]
   droppedFixtures: { id: string; x: number; z: number; yaw: number; products: string[] }[]
   deliveries: { id: string; qty: number }[]
   carrying: { id: string; qty: number; opened?: boolean } | null
   dropped: { id: string; qty: number; x: number; z: number; opened?: boolean }[]
   carryingFixture: string | null
-  decorations?: { id:string; x:number; z:number; yaw:number }[]
+  decorations?: { id:string; x:number; z:number; yaw:number; house?: boolean }[]
+  house?: { fridge: string[]; shelf: string[] }
+  needs?: { hunger: number; thirst: number; energy: number; hygiene: number }
 }
 
 export const GAME_SAVE_KEY = 'marketday.game.v1'
@@ -34,6 +36,8 @@ export function parseGameSave(raw: string | null): GameSave | null {
     const data: unknown = JSON.parse(raw)
     if (!record(data) || data.version !== 1 || !record(data.player)) return null
     const player = data.player
+    const house = record(data.house) ? data.house : undefined
+    const needs = record(data.needs) ? data.needs : undefined
     const list = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(record).slice(0, 200) : []
     const playerCamera = player.camera === 'first' ? 'first' : 'third'
     return {
@@ -60,6 +64,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       fixtures: list(data.fixtures).flatMap(item => typeof item.id === 'string' ? [{
         id: item.id.slice(0, 48), x: finite(item.x), z: finite(item.z), yaw: finite(item.yaw),
         products: Array.isArray(item.products) ? item.products.filter((id): id is string => typeof id === 'string').slice(0, 200) : [],
+        house: item.house === true,
       }] : []),
       droppedFixtures: list(data.droppedFixtures).flatMap(item => typeof item.id === 'string' ? [{
         id: item.id.slice(0, 48), x: finite(item.x), z: finite(item.z), yaw: finite(item.yaw),
@@ -69,7 +74,17 @@ export function parseGameSave(raw: string | null): GameSave | null {
       carrying: record(data.carrying) && typeof data.carrying.id === 'string' && typeof data.carrying.qty === 'number' && Number.isInteger(data.carrying.qty) && data.carrying.qty >= 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,data.carrying.qty), opened: data.carrying.opened === true } : null,
       dropped: list(data.dropped).flatMap(item => typeof item.id === 'string' && typeof item.qty === 'number' && Number.isInteger(item.qty) && item.qty >= 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, item.qty), x: finite(item.x), z: finite(item.z), opened: item.opened === true }] : []),
       carryingFixture: data.carryingFixture === 'shelf' || data.carryingFixture === 'fridge' || data.carryingFixture === 'produce' ? data.carryingFixture : null,
-      decorations: list(data.decorations).flatMap(item => typeof item.id === 'string' && typeof item.x === 'number' && typeof item.z === 'number' ? [{id:item.id.slice(0,64),x:Math.max(-14,Math.min(14,finite(item.x))),z:Math.max(-14.7,Math.min(13.2,finite(item.z))),yaw:finite(item.yaw)}] : []),
+      decorations: list(data.decorations).flatMap(item => typeof item.id === 'string' && typeof item.x === 'number' && typeof item.z === 'number' ? [{id:item.id.slice(0,64),x:item.house === true ? finite(item.x) : Math.max(-14,Math.min(14,finite(item.x))),z:item.house === true ? finite(item.z) : Math.max(-14.7,Math.min(13.2,finite(item.z))),yaw:finite(item.yaw),house:item.house === true}] : []),
+      house: house ? {
+        fridge: Array.isArray(house.fridge) ? house.fridge.filter((id): id is string => typeof id === 'string').slice(0, 60) : [],
+        shelf: Array.isArray(house.shelf) ? house.shelf.filter((id): id is string => typeof id === 'string').slice(0, 60) : [],
+      } : undefined,
+      needs: needs ? {
+        hunger: Math.max(0, Math.min(100, finite(needs.hunger, 100))),
+        thirst: Math.max(0, Math.min(100, finite(needs.thirst, 100))),
+        energy: Math.max(0, Math.min(100, finite(needs.energy, 100))),
+        hygiene: Math.max(0, Math.min(100, finite(needs.hygiene, 100))),
+      } : undefined,
     }
   } catch {
     return null
