@@ -67,7 +67,7 @@ export class Game {
  private readonly basePrices=new Map(products.map(p=>[p.id,p.price])); private readonly priceTiers=new Map<string,PricingTier>(products.map(p=>[p.id,'maintain']))
  private model?:THREE.Group; private avatarMixer?:THREE.AnimationMixer; private idleAction?:THREE.AnimationAction; private walkAction?:THREE.AnimationAction; private activeAction?:THREE.AnimationAction; private modelBaseY=0; private shopBoardTexture?:THREE.CanvasTexture; private shopBoardContext?:CanvasRenderingContext2D; private entranceDoors:THREE.Group[]=[]; private entranceDoorOpen=0; private obstacles:{x:number;z:number;w:number;d:number}[]=[]
  private readonly playerMesh=new THREE.Group(); private readonly firstPersonCarryRig=new THREE.Group(); private nextShopperOrder=1; private snapshotCache=''; private day=1; private dayElapsed=DAY_NIGHT.daySeconds; private electricityDebt=0; private readonly dayLength=DAY_NIGHT.cycleSeconds; private wasteMeshes:THREE.Group[]=[]; private wasteGeneration=0; private thiefCooldown=300; private thief?:{root:THREE.Group;target:THREE.Vector3;path:THREE.Vector3[];pathIndex:number;elapsed:number;repath:number;targetFixture:PlacedFixture;stolen:{id:string;fixture:PlacedFixture;mesh:THREE.Group}[];exiting:boolean}; private computerOpen=false; private deliveries:DeliveryPackage[]=[]; private droppedPackages:DeliveryPackage[]=[]; private thrownPackages:{mesh:THREE.Group;velocity:THREE.Vector3;age:number}[]=[]; private thrownFixtures:{id:FixtureId;mesh:THREE.Group;velocity:THREE.Vector3;age:number;displayCount:number;displayedProducts:DisplayedProduct[]}[]=[]; private droppedFixtures:{id:FixtureId;mesh:THREE.Group;x:number;z:number;yaw:number;displayCount:number;displayedProducts:DisplayedProduct[]}[]=[]; private carrying?:DeliveryPackage; private carryMesh?:THREE.Group; private carryHands?:THREE.Group; private carryingFixture?:FixtureId; private placedDecor:PlacedDecor[]=[]; private carryingDecoration?:DecorId; private previewDecoration?:DecorationPreview; private decorationPreviewMarker?:THREE.Group; private previewFixture?:FixturePreview; private fixturePreviewMarker?:THREE.Group; private fixtures:PlacedFixture[]=[]
- private hemiLight!:THREE.HemisphereLight; private sunLight!:THREE.DirectionalLight; private readonly skyColor=new THREE.Color('#d6e6e7'); private readonly daySky=new THREE.Color('#d6e6e7'); private readonly nightSky=new THREE.Color('#02040b'); private readonly dayHemi=new THREE.Color('#f4fbff'); private readonly nightHemi=new THREE.Color('#0e1730'); private readonly dayGround=new THREE.Color('#87715a'); private readonly nightGround=new THREE.Color('#040509'); private readonly daySun=new THREE.Color('#fff1d2'); private readonly nightSun=new THREE.Color('#1b2742'); private nightFactor=0; private lastNightApplied=-1; private lastNightPhase=false; private roadLampLights:THREE.PointLight[]=[]; private roadLampGlass?:THREE.MeshStandardMaterial; private roadLampHalo?:THREE.MeshBasicMaterial; private ceilingLights:THREE.PointLight[]=[]; private ceilingLampMaterial?:THREE.MeshStandardMaterial;
+ private hemiLight!:THREE.HemisphereLight; private sunLight!:THREE.DirectionalLight; private readonly skyColor=new THREE.Color('#d6e6e7'); private readonly daySky=new THREE.Color('#d6e6e7'); private readonly nightSky=new THREE.Color('#02040b'); private readonly dayHemi=new THREE.Color('#f4fbff'); private readonly nightHemi=new THREE.Color('#0e1730'); private readonly dayGround=new THREE.Color('#87715a'); private readonly nightGround=new THREE.Color('#040509'); private readonly daySun=new THREE.Color('#fff1d2'); private readonly nightSun=new THREE.Color('#1b2742'); private nightFactor=0; private lastNightApplied=-1; private lastNightPhase=false; private roadLampLights:THREE.PointLight[]=[]; private roadLampGlass?:THREE.MeshStandardMaterial; private roadLampHalo?:THREE.MeshBasicMaterial; private ceilingLights:THREE.PointLight[]=[]; private ceilingLampMaterial?:THREE.MeshStandardMaterial; private switchboardLamp?:THREE.MeshStandardMaterial; private ceilingLightsOn=true; private ceilingLightLevel=1;
  constructor(private renderer:Renderer,private input:Input,private audio:Audio,private onUpdate:(s:Snapshot)=>void,private toast:(s:string)=>void){
   this.scene.background=this.skyColor; this.scene.fog=new THREE.Fog(this.skyColor,34,76)
   this.hemiLight=new THREE.HemisphereLight('#f4fbff','#87715a',1.35); this.scene.add(this.hemiLight)
@@ -95,6 +95,7 @@ export class Game {
  }))}
  start():void{if(!this.hasLoadedSave)this.releaseHeldItems();this.mode='playing';this.computerOpen=false;this.shopOpen=true;if(!this.hasLoadedSave){this.player.set(0,0,9);this.yaw=0;this.pitch=-.06;this.avatarYaw=Math.PI}this.moveVelocity.set(0,0,0);this.cameraReady=false;this.updateShopStatusBoard();this.toast(this.hasLoadedSave?'Welcome back — your store was restored and auto-saves on this device.':'Small shop, big plans: scan shoppers, earn cash, then buy and place new fixtures from the computer.');this.publish()}
  toggleShop():void{this.shopOpen=!this.shopOpen;if(this.shopOpen)this.spawn=Math.min(this.spawn,2);this.updateShopStatusBoard();this.toast(this.shopOpen?'Market open — shoppers can enter.':'Market closed — no new shoppers will enter.');this.publish()}
+ toggleCeilingLights():void{this.ceilingLightsOn=!this.ceilingLightsOn;this.toast(this.ceilingLightsOn?'Market lights on.':'Market lights off.');this.publish()}
  toggleFridge():void{const fixture=this.nearestFridge();if(!fixture){this.toast('Move close to a placed fridge to use its doors.');return}const open=!this.fridgeDoorOpen(fixture);fixture.mesh.userData.fridgeOpen=open;fixture.mesh.userData.fridgeOverrideUntil=this.t+4;this.toast(open?'Fridge doors opening.':'Fridge doors closing.');this.publish()}
  pause():void{if(this.mode==='playing'){this.mode='paused';this.computerOpen=false;this.publish()}} resume():void{if(this.mode==='paused')this.mode='playing'} toTitle():void{this.releaseHeldItems();this.persistGameState();this.computerOpen=false;this.shopOpen=false;this.mode='attract';this.updateShopStatusBoard();this.publish()} closeComputer():void{if(this.computerOpen){this.computerOpen=false;this.publish()}} setQuality(q:Quality):void{this.renderer.applyQuality(q)}
  setCamera():void{this.cameraMode=this.cameraMode==='first'?'third':'first';this.toast(`${this.cameraMode==='first'?'First':'Third'}-person view`);this.publish()}
@@ -202,6 +203,7 @@ export class Game {
   if(this.carrying){this.placeCarriedProduct();return}
   const dropped=this.droppedPackages.findIndex(d=>Math.hypot(this.player.x-d.mesh.position.x,this.player.z-d.mesh.position.z)<2.2);if(dropped>=0){this.carrying=this.droppedPackages.splice(dropped,1)[0];this.scene.remove(this.carrying.mesh);this.thrownPackages=this.thrownPackages.filter(item=>item.mesh!==this.carrying!.mesh);this.carryMesh=this.carrying.mesh;this.mountCarriedParcel(this.carryMesh);this.toast(this.carrying.qty===0?'Picked up the empty carton. Take it to the outside recycling bin.':`Picked up ${products.find(p=>p.id===this.carrying!.id)!.name} ×${this.carrying.qty}.`);this.publish();return}
   const droppedFixture=this.droppedFixtures.findIndex(f=>Math.hypot(this.player.x-f.x,this.player.z-f.z)<2.2);if(droppedFixture>=0){this.pickupDroppedFixture(droppedFixture);return}
+  if(Math.hypot(this.player.x+14.35,this.player.z+15.27)<2.45){this.toggleCeilingLights();return}
   const nearbyDecor=this.placedDecor.filter(d=>Math.hypot(this.player.x-d.x,this.player.z-d.z)<2.2).sort((a,b)=>Math.hypot(this.player.x-a.x,this.player.z-a.z)-Math.hypot(this.player.x-b.x,this.player.z-b.z))[0];if(nearbyDecor){this.pickupDecoration(nearbyDecor);return}
   if(Math.hypot(this.player.x+11,this.player.z+10.2)<2.35){this.computerOpen=true;this.publish();return}
   if(Math.hypot(this.player.x-4.1,this.player.z-17.9)<2.7){this.pickupDelivery();return}
@@ -231,6 +233,7 @@ export class Game {
   if(this.carryingDecoration)return`Carrying ${decorCatalog.find(d=>d.id===this.carryingDecoration)?.name}. Press SCAN / USE to place; tap ROTATE to turn it.`
   if(this.carryingFixture)return`Carrying ${fixtureCatalog.find(f=>f.id===this.carryingFixture)?.name}. Press SCAN / USE to place; tap THROW to toss it; ROTATE to turn it.`
   if(this.carrying){const p=products.find(x=>x.id===this.carrying!.id)!;return this.carrying.qty===0?'Empty carton: take it to the green recycling bin outside.':`Open carton: ${p.name} · ${this.carrying.qty} of ${ITEMS_PER_CARTON} items left. Press SCAN / USE at a matching fixture to stock a row.`}
+  if(Math.hypot(this.player.x+14.35,this.player.z+15.27)<2.45)return`Press SCAN / USE to turn the market lights ${this.ceilingLightsOn?'off':'on'}`
   if(Math.hypot(this.player.x+11,this.player.z+10.2)<2.35)return'Press SCAN / USE at the supplier computer to order products or fixtures'
   if(Math.hypot(this.player.x-4.1,this.player.z-17.9)<2.7)return this.deliveries.length?`Outside pallet: collect ${products.find(p=>p.id===this.deliveries[0].id)!.name} ×${this.deliveries[0].qty}`:'Outside pallet: no parcels. Order stock at the supplier computer.'
   const dropped=this.droppedPackages.find(d=>Math.hypot(this.player.x-d.mesh.position.x,this.player.z-d.mesh.position.z)<2.2);if(dropped)return dropped.qty===0?'Press SCAN / USE to pick up the empty carton':'Press SCAN / USE to pick up the dropped product carton'
@@ -935,17 +938,17 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
    const fixture=new THREE.Group();fixture.position.set(x,6.56,z);
    const frame=new THREE.Mesh(new THREE.BoxGeometry(3.35,.12,1.35),frameMat);fixture.add(frame);
    const lens=new THREE.Mesh(new THREE.BoxGeometry(3.15,.06,1.15),diffuser);lens.position.y=-.075;fixture.add(lens);
-   const light=new THREE.PointLight('#fff2d6',0,30,1.45);light.name='ceiling-light';light.position.set(0,-.5,0);fixture.add(light);this.ceilingLights.push(light);
+   if(z===-11||z===4){const light=new THREE.PointLight('#fff2d6',0,36,1.5);light.name='ceiling-light';light.position.set(0,-.5,0);fixture.add(light);this.ceilingLights.push(light)}
    this.scene.add(fixture);
   }
  }
  private makeSwitchboard():void{
-  const x=-11.6,y=1.62,z=-12.56,board=new THREE.Group();board.position.set(x,y,z);
+  const x=-14.35,y=1.62,z=-15.27,board=new THREE.Group();board.position.set(x,y,z);
   const plate=box(1.02,1.22,.09,'#c7cecc');board.add(plate);
   const cover=box(.88,1.08,.05,'#e9ecea');cover.position.z=.055;board.add(cover);
   const breaker=box(.32,.26,.07,'#d24a3c');breaker.position.set(-.24,.36,.09);board.add(breaker);
   const handle=box(.14,.12,.06,'#222b2d');handle.position.set(-.24,.40,.125);board.add(handle);
-  const lampMat=new THREE.MeshStandardMaterial({color:'#ffe08a',emissive:'#ffc94d',emissiveIntensity:1.6,roughness:.3});
+  const lampMat=new THREE.MeshStandardMaterial({color:'#ffe08a',emissive:'#ffc94d',emissiveIntensity:1.6,roughness:.3});this.switchboardLamp=lampMat;
   const lamp=new THREE.Mesh(new THREE.SphereGeometry(.045,14,10),lampMat);lamp.position.set(.26,.38,.1);board.add(lamp);
   for(const sw of [[-.24,.08],[-.24,-.2],[0,.08],[0,-.2],[.24,.08],[.24,-.2]]){
    const seat=box(.19,.23,.05,'#f4f6f3');seat.position.set(sw[0],sw[1],.09);board.add(seat);
@@ -986,8 +989,11 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
   const phase=this.isNightPhase(),target=phase?1:0
   if(force)this.nightFactor=target
   else{this.nightFactor+=(target-this.nightFactor)*(1-Math.exp(-2.2*dt));if(Math.abs(target-this.nightFactor)<.001)this.nightFactor=target}
+  const lightTarget=this.ceilingLightsOn?1:0,lightActive=Math.abs(lightTarget-this.ceilingLightLevel)>.001
+  if(force)this.ceilingLightLevel=lightTarget
+  else{const rate=this.ceilingLightsOn?2.4:6;this.ceilingLightLevel+=(lightTarget-this.ceilingLightLevel)*(1-Math.exp(-rate*dt));if(Math.abs(lightTarget-this.ceilingLightLevel)<.001)this.ceilingLightLevel=lightTarget}
   const changedPhase=phase!==this.lastNightPhase
-  if(!force&&!changedPhase&&Math.abs(this.nightFactor-this.lastNightApplied)<.002)return
+  if(!force&&!changedPhase&&Math.abs(this.nightFactor-this.lastNightApplied)<.002&&!lightActive)return
   this.lastNightPhase=phase;this.lastNightApplied=this.nightFactor;const f=this.nightFactor
   this.skyColor.copy(this.daySky).lerp(this.nightSky,f);(this.scene.fog as THREE.Fog).color.copy(this.skyColor)
   this.hemiLight.color.copy(this.dayHemi).lerp(this.nightHemi,f);this.hemiLight.groundColor.copy(this.dayGround).lerp(this.nightGround,f);this.hemiLight.intensity=1.35-1.33*f
@@ -995,8 +1001,10 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
   for(const light of this.roadLampLights){light.intensity=f*34;light.visible=f>.02}
   if(this.roadLampGlass)this.roadLampGlass.emissiveIntensity=.3+5.5*f
   if(this.roadLampHalo)this.roadLampHalo.opacity=.04+.7*f
-  for(const light of this.ceilingLights){light.intensity=6+30*f;light.visible=true}
-  if(this.ceilingLampMaterial)this.ceilingLampMaterial.emissiveIntensity=.7+1.9*f
+  const l=this.ceilingLightLevel
+  for(const light of this.ceilingLights){light.intensity=(1.2+24*f)*l;light.visible=l>.02}
+  if(this.ceilingLampMaterial)this.ceilingLampMaterial.emissiveIntensity=(.35+1.1*f)*l
+  if(this.switchboardLamp)this.switchboardLamp.emissiveIntensity=.15+1.4*l
   for(const decor of this.placedDecor)this.applyDecorationNightLighting(decor.mesh)
   for(const fixture of this.fixtures)this.applyFixtureNightLighting(fixture.mesh)
   if(changedPhase&&!force)this.publish()
