@@ -18,9 +18,9 @@ describe('supermarket supplier catalog', () => {
     }
   })
 
-  it('keeps the 20 original decorations and adds 10 distinct light styles with quality-tier prices', () => {
-    expect(decorCatalog).toHaveLength(30)
-    expect(new Set(decorCatalog.map(item => item.id)).size).toBe(30)
+  it('keeps the 20 original decorations and adds 10 light styles plus 5 strong wall lights with quality-tier prices', () => {
+    expect(decorCatalog).toHaveLength(35)
+    expect(new Set(decorCatalog.map(item => item.id)).size).toBe(35)
     expect(decorCatalog.slice(0, 20).map(item => item.id)).toEqual([
       'potted-palm', 'hanging-ferns', 'flower-vase', 'welcome-rug', 'checkout-runner-rug',
       'floor-lamp', 'pendant-light', 'fairy-lights', 'wall-clock', 'framed-art', 'offer-poster',
@@ -28,10 +28,15 @@ describe('supermarket supplier catalog', () => {
       'mini-fountain', 'aquarium-table', 'mascot-statue', 'festival-marigold-garland',
     ])
     const lightTier = ['led-cove-strip', 'festival-string-lights', 'warm-fairy-curtain', 'paper-lantern-string', 'neon-open-sign', 'track-spotlights', 'arc-floor-lamp', 'glowing-wall-sign', 'cluster-pendant-lamps', 'crystal-chandelier']
-    expect(decorCatalog.slice(20).map(item => item.id)).toEqual(lightTier)
+    expect(decorCatalog.slice(20, 30).map(item => item.id)).toEqual(lightTier)
     const lightPrices = lightTier.map(id => decorCatalog.find(item => item.id === id)!.cost)
     expect(lightPrices).toEqual([...lightPrices].sort((a, b) => a - b))
     expect(new Set(lightPrices).size).toBe(10)
+    const wallLightTier = ['wall-sconce-light', 'twin-wall-sconce', 'triple-wall-sconce', 'wall-floodlight', 'mega-wall-floodlight']
+    expect(decorCatalog.slice(30).map(item => item.id)).toEqual(wallLightTier)
+    const wallLightPrices = wallLightTier.map(id => decorCatalog.find(item => item.id === id)!.cost)
+    expect(wallLightPrices).toEqual([...wallLightPrices].sort((a, b) => a - b))
+    expect(new Set(wallLightPrices).size).toBe(5)
     for (const item of decorCatalog) {
       expect(item.name.trim().length).toBeGreaterThan(0)
       expect(item.cost).toBeGreaterThan(0)
