@@ -946,7 +946,7 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
    const roof=add(new THREE.ConeGeometry(.36,.24,4),iron,lx,4.34,0);roof.rotation.y=Math.PI/4
    add(new THREE.SphereGeometry(.055,10,8),bronze,lx,4.48,0)
    add(new THREE.SphereGeometry(.38,14,10),halo,lx,ly,0)
-   const lampLight=new THREE.PointLight('#ffd28a',1.25,9,2);lampLight.name='roadside-lamp-light';lampLight.position.set(lx,ly,0);post.add(lampLight); this.roadLampLights.push(lampLight)
+   const lampLight=new THREE.PointLight('#ffd28a',1.25,14,2);lampLight.name='roadside-lamp-light';lampLight.position.set(lx,ly,0);post.add(lampLight); this.roadLampLights.push(lampLight)
    this.scene.add(post);this.obstacles.push({x:post.position.x,z,w:.36,d:.36})
   }
  }
@@ -961,14 +961,14 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
   this.skyColor.copy(this.daySky).lerp(this.nightSky,f);(this.scene.fog as THREE.Fog).color.copy(this.skyColor)
   this.hemiLight.color.copy(this.dayHemi).lerp(this.nightHemi,f);this.hemiLight.groundColor.copy(this.dayGround).lerp(this.nightGround,f);this.hemiLight.intensity=1.35-1.33*f
   this.sunLight.color.copy(this.daySun).lerp(this.nightSun,f);this.sunLight.intensity=1.65-1.64*f
-  for(const light of this.roadLampLights){light.intensity=f*1.5;light.visible=f>.02}
-  if(this.roadLampGlass)this.roadLampGlass.emissiveIntensity=.2+1.55*f
-  if(this.roadLampHalo)this.roadLampHalo.opacity=.015+.2*f
+  for(const light of this.roadLampLights){light.intensity=f*3.2;light.visible=f>.02}
+  if(this.roadLampGlass)this.roadLampGlass.emissiveIntensity=.25+2.2*f
+  if(this.roadLampHalo)this.roadLampHalo.opacity=.02+.3*f
   for(const decor of this.placedDecor)this.applyDecorationNightLighting(decor.mesh)
   if(changedPhase&&!force)this.publish()
  }
  private applyDecorationNightLighting(mesh:THREE.Group):void{
-  const f=this.nightFactor,glow=.2+1.2*f
+  const f=this.nightFactor,glow=.25+1.7*f
   mesh.traverse(o=>{
    if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh;for(const mat of(Array.isArray(m.material)?m.material:[m.material])){const sm=mat as THREE.MeshStandardMaterial;const base=sm.userData?.baseEmissive;if(typeof base==='number')sm.emissiveIntensity=base*glow}}
    if((o as THREE.Sprite).isSprite)(o as THREE.Sprite).material.opacity=.06+f*.55
@@ -1154,7 +1154,7 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
    const centre=add(new THREE.OctahedronGeometry(.13,0),crystalMat,0,1.36,0);centre.scale.set(.8,1.9,.8);add(new THREE.CylinderGeometry(.012,.012,.18,8),gold,0,1.5,0);
    halo(0,1.6,0,1.5,'#ffd88f');halo(0,1.85,0,1.9,'#ffe1a3');
   }
-  const decorLightConfig:Record<string,{color:string;intensity:number;distance:number;y:number}>={'floor-lamp':{color:'#ffd27a',intensity:1.1,distance:5.5,y:1.55},'pendant-light':{color:'#ffcf7a',intensity:1,distance:5,y:1.35},'fairy-lights':{color:'#ffe0a0',intensity:.7,distance:4,y:2},'led-cove-strip':{color:'#bfe9ff',intensity:.8,distance:4.5,y:.95},'festival-string-lights':{color:'#ffd08a',intensity:.85,distance:4.5,y:2},'warm-fairy-curtain':{color:'#ffcf7a',intensity:.9,distance:4.5,y:1.9},'paper-lantern-string':{color:'#ffb45e',intensity:1.15,distance:5.5,y:1.85},'neon-open-sign':{color:'#ff5cae',intensity:.9,distance:4.5,y:1.9},'track-spotlights':{color:'#ffe0a0',intensity:1.15,distance:5.5,y:1.95},'arc-floor-lamp':{color:'#ffcf7a',intensity:1.25,distance:6,y:1.35},'glowing-wall-sign':{color:'#ffe2a0',intensity:1,distance:5,y:1.7},'cluster-pendant-lamps':{color:'#ffc56b',intensity:1.3,distance:6,y:1.35},'crystal-chandelier':{color:'#ffd88f',intensity:1.5,distance:6.5,y:1.65}};
+  const decorLightConfig:Record<string,{color:string;intensity:number;distance:number;y:number}>={'floor-lamp':{color:'#ffd27a',intensity:2.9,distance:7.7,y:1.55},'pendant-light':{color:'#ffcf7a',intensity:2.6,distance:7,y:1.35},'fairy-lights':{color:'#ffe0a0',intensity:1.9,distance:5.6,y:2},'led-cove-strip':{color:'#bfe9ff',intensity:2.1,distance:6.3,y:.95},'festival-string-lights':{color:'#ffd08a',intensity:2.2,distance:6.3,y:2},'warm-fairy-curtain':{color:'#ffcf7a',intensity:2.3,distance:6.3,y:1.9},'paper-lantern-string':{color:'#ffb45e',intensity:3,distance:7.7,y:1.85},'neon-open-sign':{color:'#ff5cae',intensity:2.3,distance:6.3,y:1.9},'track-spotlights':{color:'#ffe0a0',intensity:3,distance:7.7,y:1.95},'arc-floor-lamp':{color:'#ffcf7a',intensity:3.3,distance:8.4,y:1.35},'glowing-wall-sign':{color:'#ffe2a0',intensity:2.6,distance:7,y:1.7},'cluster-pendant-lamps':{color:'#ffc56b',intensity:3.4,distance:8.4,y:1.35},'crystal-chandelier':{color:'#ffd88f',intensity:3.9,distance:9.1,y:1.65}};
   const lightConfig=decorLightConfig[id];if(lightConfig){const decorLight=new THREE.PointLight(lightConfig.color,0,lightConfig.distance,2);decorLight.name='decor-light';decorLight.userData.baseIntensity=lightConfig.intensity;decorLight.position.set(0,lightConfig.y,0);root.add(decorLight)}
   root.traverse(o=>{const mesh=o as THREE.Mesh;if(mesh.isMesh){mesh.castShadow=true;mesh.receiveShadow=true;if(mesh.geometry instanceof THREE.BufferGeometry&&mesh.geometry.getAttribute('normal')===undefined)mesh.geometry.computeVertexNormals()}});
   root.traverse(o=>{const mesh=o as THREE.Mesh;if(mesh.isMesh){for(const mat of(Array.isArray(mesh.material)?mesh.material:[mesh.material])){const sm=mat as THREE.MeshStandardMaterial;if(sm.emissive&&(sm.emissive.getHex()!==0||sm.emissiveMap)&&sm.userData.baseEmissive===undefined)sm.userData.baseEmissive=sm.emissiveIntensity??1}}})
