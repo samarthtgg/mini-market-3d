@@ -1,0 +1,20 @@
+name: Apply wall patch
+on:
+  push:
+    branches: [tmp-wall-patch]
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply
+        run: |
+          mkdir -p /tmp/p
+          for f in patch/wallchunk_*; do sed 's/^@//' "$f"; echo; done | tr -d '\n' | base64 -d | gunzip > /tmp/wall.patch
+          git apply --index /tmp/wall.patch
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git commit -m "Add five bright wall light decorations"
+          git push origin HEAD:refs/heads/wall-apply-result --force
