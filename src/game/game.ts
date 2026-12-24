@@ -198,9 +198,9 @@ export class Game {
  private movePlayer(d:THREE.Vector3):void{if(this.inHouse){for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis],nx=axis==='x'?v:this.player.x,nz=axis==='z'?v:this.player.z,inside=Math.abs(nx)<=HOUSE_ROOM.maxX&&nz>=HOUSE_ROOM.minZ&&nz<=HOUSE_ROOM.maxZ,blocked=this.houseObstacles.some(o=>Math.abs(nx-o.x)<o.w/2+.35&&Math.abs(nz-o.z)<o.d/2+.35);if(inside&&!blocked)this.player[axis]=v;else this.moveVelocity[axis]=0}return}for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis];if((axis==='x'?Math.abs(v)<14.1:v>-13.6&&v<52.5)&&!this.obstacles.some(o=>Math.abs((axis==='x'?v:this.player.x)-o.x)<o.w/2+.35&&Math.abs((axis==='z'?v:this.player.z)-o.z)<o.d/2+.35))this.player[axis]=v;else this.moveVelocity[axis]=0}}
  private interact():void{
   if(this.thief&&this.player.distanceTo(this.thief.root.position)<2.6){this.stopThief();return}
-  if(this.carrying?.qty===0){if(Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2){this.disposeEmptyCarton();return}this.toast('Carry the empty, open carton to the green recycling zone outside the entrance.');return}
   if(this.cleanNearbyWaste())return
   if(this.inHouse){this.interactHouse();return}
+  if(this.carrying?.qty===0){if(Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2){this.disposeEmptyCarton();return}this.toast('Carry the empty, open carton to the green recycling zone outside the entrance.');return}
   if(Math.hypot(this.player.x-HOUSE_DOOR.x,this.player.z-HOUSE_DOOR.z)<2.0){this.enterHouse();return}
   if(Math.hypot(this.player.x-13.1,this.player.z-12.3)<1.05){this.toggleShop();return}
   const nearCheckout=Math.abs(this.player.z-7.1)<2&&Math.abs(this.player.x)<6.7
@@ -219,7 +219,7 @@ export class Game {
  }
  private pickupDelivery():void{if(!this.deliveries.length){this.toast('No deliveries waiting. Place a product order at the supplier computer first.');return}this.carrying=this.deliveries.shift()!;this.scene.remove(this.carrying.mesh);this.carryMesh=this.carrying.mesh;this.mountCarriedParcel(this.carryMesh);this.positionDeliveryParcels();this.toast(`Carrying one ${products.find(p=>p.id===this.carrying!.id)!.name} carton with ${this.carrying.qty} of ${ITEMS_PER_CARTON} items. Stock all six at once when shelf space permits.`);this.publish()}
  private placeCarriedProduct():void{
-  const shipment=this.carrying!,p=products.find(x=>x.id===shipment.id)!,needed=p.category==='Chilled'?'a fridge':p.category==='Produce'?'a produce stand':p.category==='Accessories'?'a hatstand':'a grocery shelf'
+  const shipment=this.carrying!,p=products.find(x=>x.id===shipment.id)!,needed=p.category==='Chilled'?'a fridge':p.category==='Produce'?(this.inHouse?'the house shelf':'a produce stand'):p.category==='Accessories'?'a hatstand':'a grocery shelf'
   const compatible=(this.inHouse?this.houseFixtures:this.fixtures).filter(f=>this.fixtureAccepts(f,p)),nearby=this.nearestFixture(),inReach=compatible.filter(f=>Math.hypot(this.player.x-f.x,this.player.z-f.z)<=2.7).filter(f=>f.displayedProducts.length<this.fixtureDisplayCapacity(f.id)).sort((a,b)=>Math.hypot(this.player.x-a.x,this.player.z-a.z)-Math.hypot(this.player.x-b.x,this.player.z-b.z)),fixture=inReach[0]
   if(!fixture){this.toast(!compatible.length?(nearby?`${p.name} cannot go in that fixture. It needs ${needed}.`:`Carry ${p.name} to ${needed}. Buy one from the supplier computer if needed.`):compatible.some(f=>Math.hypot(this.player.x-f.x,this.player.z-f.z)<=2.7)?`${needed} is full. Make room before unpacking another row.`:`Move closer to ${needed} to stock ${p.name}.`);return}
   const productRoom=Math.max(0,p.max-p.qty),fixtureRoom=Math.max(0,this.fixtureDisplayCapacity(fixture.id)-fixture.displayedProducts.length),amount=Math.min(shipment.qty,productRoom,fixtureRoom)
@@ -233,10 +233,10 @@ export class Game {
  private interactionPrompt():string{
   if(this.inHouse){
    const p=this.player
+   if(Math.hypot(p.x-HOUSE_SPOTS.exit.x,p.z-HOUSE_SPOTS.exit.z)<1.4)return'Press SCAN / USE to go outside'
    if(this.carryingDecoration)return`Carrying ${decorCatalog.find(d=>d.id===this.carryingDecoration)?.name}. Press SCAN / USE to place it at the green marker.`
    if(this.carryingFixture)return`Carrying ${fixtureCatalog.find(f=>f.id===this.carryingFixture)?.name}. Press SCAN / USE to place it.`
    if(this.carrying){const p=products.find(x=>x.id===this.carrying!.id)!;return this.carrying.qty===0?'Empty carton. Take it outside and recycle it.':`Carrying ${p.name} carton. Press SCAN / USE near the house fridge or shelf to stock it.`}
-   if(Math.hypot(p.x-HOUSE_SPOTS.exit.x,p.z-HOUSE_SPOTS.exit.z)<1.4)return'Press SCAN / USE to go outside'
    if(Math.hypot(p.x-HOUSE_SPOTS.bed.x,p.z-HOUSE_SPOTS.bed.z)<2.1)return this.isNightPhase()?'Press SCAN / USE to sleep and skip the night':'Press SCAN / USE to rest on the bed'
    if(Math.hypot(p.x-HOUSE_SPOTS.wash.x,p.z-HOUSE_SPOTS.wash.z)<1.9)return'Press SCAN / USE to wash in the washroom'
    const fridge=this.houseFixture('fridge'),shelf=this.houseFixture('shelf')
@@ -1006,10 +1006,11 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
  }
  private interactHouse():boolean{
   const p=this.player
+  if(Math.hypot(p.x-HOUSE_SPOTS.exit.x,p.z-HOUSE_SPOTS.exit.z)<1.4){this.exitHouse();return true}
   if(this.carryingDecoration){this.placeDecoration();return true}
   if(this.carryingFixture){this.placeFixture();return true}
+  if(this.carrying?.qty===0){this.toast('Carry the empty, open carton outside to the green recycling zone.');return true}
   if(this.carrying){this.placeCarriedProduct();return true}
-  if(Math.hypot(p.x-HOUSE_SPOTS.exit.x,p.z-HOUSE_SPOTS.exit.z)<1.4){this.exitHouse();return true}
   if(Math.hypot(p.x-HOUSE_SPOTS.bed.x,p.z-HOUSE_SPOTS.bed.z)<2.1){this.sleepInHouse();return true}
   if(Math.hypot(p.x-HOUSE_SPOTS.wash.x,p.z-HOUSE_SPOTS.wash.z)<1.9){this.washInHouse();return true}
   const fridge=this.houseFixture('fridge'),shelf=this.houseFixture('shelf')
@@ -1495,7 +1496,7 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
  private throwFixture():void{const preview=this.previewFixture;if(!preview)return;const {id,mesh,yaw,displayCount,displayedProducts}=preview,dir=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));this.previewFixture=undefined;this.carryingFixture=undefined;if(this.fixturePreviewMarker)this.fixturePreviewMarker.visible=false;mesh.visible=true;mesh.traverse(object=>{if((object as THREE.Mesh).isMesh){const material=(object as THREE.Mesh).material as THREE.MeshStandardMaterial;material.transparent=false;material.opacity=1;material.depthWrite=true;material.emissive.set('#000000');material.emissiveIntensity=0}});mesh.visible=true;this.scene.add(mesh);mesh.position.set(this.player.x+dir.x*.55,.45,this.player.z+dir.z*.55);mesh.rotation.y=yaw;this.thrownFixtures.push({id,mesh,velocity:new THREE.Vector3(dir.x*3.2,1.7,dir.z*3.2),age:0,displayCount,displayedProducts});this.toast(`Tossed ${fixtureCatalog.find(f=>f.id===id)!.name}. Walk up and press SCAN / USE to recover it.`);this.publish()}
  private updateThrownFixtures(step:number):void{for(const item of [...this.thrownFixtures]){item.age+=step;item.velocity.y-=8.5*step;item.mesh.position.addScaledVector(item.velocity,step);if(item.mesh.position.y<0){item.mesh.position.y=0;item.velocity.y=Math.abs(item.velocity.y)*.12;item.velocity.x*=.42;item.velocity.z*=.42}if(item.age>.65&&item.velocity.length()<.35){item.mesh.position.y=0;this.droppedFixtures.push({id:item.id,mesh:item.mesh,x:item.mesh.position.x,z:item.mesh.position.z,yaw:item.mesh.rotation.y,displayCount:item.displayCount,displayedProducts:item.displayedProducts});this.thrownFixtures=this.thrownFixtures.filter(candidate=>candidate!==item)}}}
  private pickupDroppedFixture(index:number):void{const dropped=this.droppedFixtures.splice(index,1)[0];this.scene.remove(dropped.mesh);dropped.mesh.visible=false;dropped.mesh.traverse(object=>{if((object as THREE.Mesh).isMesh){const mesh=object as THREE.Mesh,material=(mesh.material as THREE.MeshStandardMaterial).clone();material.transparent=true;material.opacity=.48;material.depthWrite=false;material.emissive.set('#6bd39a');material.emissiveIntensity=.22;mesh.material=material}});this.carryingFixture=dropped.id;this.previewFixture={id:dropped.id,mesh:dropped.mesh,x:dropped.x,z:dropped.z,yaw:dropped.yaw,rotation:0,valid:false,displayCount:dropped.displayCount,displayedProducts:dropped.displayedProducts,origin:{kind:'dropped',x:dropped.x,z:dropped.z,yaw:dropped.yaw}};this.updateFixturePreview();this.toast(`Recovered ${fixtureCatalog.find(f=>f.id===dropped.id)!.name}. Place it anywhere or throw it again.`);this.publish()}
- private fixtureAccepts(fixture:PlacedFixture,p:StockItem):boolean{if(p.category==='Accessories')return fixture.id==='hatstand';if(p.category==='Drinks'||p.category==='Chilled')return fixture.id==='fridge';if(p.category==='Produce')return fixture.id==='produce';return fixture.id==='shelf'}
+ private fixtureAccepts(fixture:PlacedFixture,p:StockItem):boolean{if(p.category==='Accessories')return fixture.id==='hatstand';if(p.category==='Drinks'||p.category==='Chilled')return fixture.id==='fridge';if(p.category==='Produce')return fixture.id==='produce'||(fixture.id==='shelf'&&!!fixture.house);return fixture.id==='shelf'}
  private nearestFridge():PlacedFixture|undefined{return [...this.fixtures,...this.houseFixtures].filter(f=>f.id==='fridge'&&Math.hypot(this.player.x-f.x,this.player.z-f.z)<2.7).sort((a,b)=>Math.hypot(this.player.x-a.x,this.player.z-a.z)-Math.hypot(this.player.x-b.x,this.player.z-b.z))[0]}
  private nearestFixture(product?:StockItem):PlacedFixture|undefined{return [...this.fixtures,...this.houseFixtures].filter(f=>!product||(this.fixtureAccepts(f,product)&&f.displayCount<this.fixtureDisplayCapacity(f.id))).filter(f=>Math.hypot(this.player.x-f.x,this.player.z-f.z)<2.5).sort((a,b)=>Math.hypot(this.player.x-a.x,this.player.z-a.z)-Math.hypot(this.player.x-b.x,this.player.z-b.z))[0]}
  private makeShopStatusBoard():void{
