@@ -1,0 +1,23 @@
+name: Apply day report patch
+on:
+  push:
+    paths:
+      - 'patch/ready.txt'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch to source
+        run: |
+          set -euo pipefail
+          cat patch/*.b64 | tr -d '\n ' | base64 -d | xz -d | git apply --unidiff-zero -
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Show day-end report after night: sales, costs, profit, lost shoppers"
+          git push origin HEAD:refs/heads/dayreport-apply --force
