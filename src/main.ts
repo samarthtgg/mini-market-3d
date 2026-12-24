@@ -26,11 +26,12 @@ async function boot(): Promise<void> {
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="fridge" id="fridgeAction" class="hidden">OPEN FRIDGE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button><button data-act="camera" class="camera-touch" aria-label="Switch camera view">FIRST PERSON</button></div></div>
   <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
   <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
+  <section class="day-report hidden" id="dayReport" aria-live="polite"><p class="eyebrow">DAY-END REPORT</p><h2 id="dayReportTitle">Day 1</h2><div class="day-report-rows"><div><span>Sales</span><b id="dayReportSales">₹0</b></div><div><span>Costs</span><b id="dayReportCosts">₹0</b></div><div id="dayReportProfitRow"><span>Profit</span><b id="dayReportProfit">₹0</b></div><div><span>Lost shoppers</span><b id="dayReportLost">0</b></div></div><button data-act="closeDayReport">Continue trading</button></section>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
   <section class="settings hidden"><button data-act="settingsClose">×</button><h2>Settings</h2><div class="day-ledger"><div class="day-ledger-top"><b id="dayCounter">DAY 1</b><span id="dayClock">06:00</span></div><span id="electricityStatus">Electricity ₹10 / day</span><span id="cleanlinessStatus">Waste: 0 · Store clean</span></div><label>Music <input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label>Sound effects <input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label>Camera-look sensitivity <output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label>Graphics quality <select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label><button data-act="settingsClose">Done</button></section>`
 
   const show = (selector: string) => {
-    for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings')) element.classList.add('hidden')
+    for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings,.day-report')) element.classList.add('hidden')
     root.querySelector<HTMLElement>(selector)?.classList.remove('hidden')
   }
   const toast = (text: string) => {
@@ -81,6 +82,16 @@ async function boot(): Promise<void> {
   const textCache = new Map<string, string>()
   const setText = (selector: string, value: string) => { if (textCache.get(selector) !== value) { textCache.set(selector, value); q(selector).textContent = value } }
   let lastCatalogKey = '', lastCheckoutKey = '', lastInventoryKey = '', lastPricingKey = '', lastDecorKey = '', lastFixtureKey = ''
+  let shownDayReportKey = ''
+  const closeDayReport = () => {
+    root.querySelector('.day-report')!.classList.add('hidden')
+    game?.resume()
+    show('.topbar')
+    root.querySelector('.prompt')!.classList.remove('hidden')
+    root.querySelector('.controls')!.classList.remove('hidden')
+    loop?.resetAccumulator()
+    if (game?.mode === 'playing') input.lockPointer()
+  }
   const catalogSignature = (state: Snapshot) => JSON.stringify([state.stock.map(p => [p.id, p.qty, p.price, p.tier]), state.deliveries, state.dropped, state.carrying, state.cash, state.fixtures.filter(f => f.placed).map(f => f.id)])
   const renderCatalog = (state: Snapshot) => {
     lastCatalogKey = catalogSignature(state)
@@ -125,6 +136,20 @@ async function boot(): Promise<void> {
     const shortage = q<HTMLElement>('#shortageAlert')
     shortage.classList.toggle('hidden', !state.shortage)
     setText('#shortageAlert', state.shortage ? `there is shortage of ${state.shortage.name} product` : '')
+    const report = state.dayReport
+    const reportKey = report ? `${report.day}:${report.sales}:${report.costs}:${report.profit}:${report.lostShoppers}` : ''
+    if (report && reportKey !== shownDayReportKey) {
+      shownDayReportKey = reportKey
+      setText('#dayReportTitle', `Day ${report.day}`)
+      setText('#dayReportSales', `₹${report.sales.toLocaleString('en-IN')}`)
+      setText('#dayReportCosts', `₹${report.costs.toLocaleString('en-IN')}`)
+      setText('#dayReportProfit', `${report.profit < 0 ? '−' : ''}₹${Math.abs(report.profit).toLocaleString('en-IN')}`)
+      setText('#dayReportLost', String(report.lostShoppers))
+      q<HTMLElement>('#dayReportProfitRow').classList.toggle('is-loss', report.profit < 0)
+      if (game?.mode === 'playing') game.pause()
+      input.unlockPointer()
+      show('.day-report')
+    }
     setText('#cash', state.cash.toLocaleString('en-IN'))
     setText('#dayCounter', `DAY ${state.day} · ${state.isNight ? 'NIGHT' : 'DAY'}`)
     setText('#dayClock', state.clock)
@@ -292,6 +317,7 @@ async function boot(): Promise<void> {
       case 'play': start(); break
       case 'install': void installApp(); break
       case 'pause': pause(); break
+      case 'closeDayReport': closeDayReport(); break
       case 'resume': game?.resume(); show('.topbar'); root.querySelector('.prompt')!.classList.remove('hidden'); root.querySelector('.controls')!.classList.remove('hidden'); loop?.resetAccumulator(); break
       case 'camera': game?.setCamera(); break
       case 'shopToggle': game?.toggleShop(); break
@@ -358,7 +384,7 @@ async function boot(): Promise<void> {
   window.addEventListener('keydown', event => {
     if (event.code === 'Escape') {
       if (game?.mode === 'playing') pause()
-      else if (game?.mode === 'paused') { game.resume(); show('.topbar') }
+      else if (game?.mode === 'paused') { if (!root.querySelector('.day-report')!.classList.contains('hidden')) closeDayReport(); else { game.resume(); show('.topbar') } }
     }
   })
   loop = new GameLoop({ beforeFrame: dt => input.update(dt), step: dt => game?.step(dt), render: (alpha, dt) => game?.render(alpha, dt) })

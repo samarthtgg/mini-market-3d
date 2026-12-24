@@ -51,3 +51,13 @@
 @keyframes needPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
 @media(max-width:620px){.needs{top:58px;left:7px;gap:4px;padding:6px 8px}.need-icon{width:19px;height:19px;font-size:11px}.need-track{width:70px;height:7px}}
 @media(orientation:landscape) and (max-height:520px){.needs{top:52px;left:9px;gap:3px;padding:5px 7px}.need-track{width:76px;height:6px}}
+
+/* Day-end report shown after sleeping or when the night ends */
+.day-report{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,90vw);padding:26px 28px;border-radius:22px;background:var(--cream);box-shadow:0 20px 60px #142d2a7a;text-align:center;pointer-events:auto;z-index:7}
+.day-report h2{margin:2px 0 16px;font:700 30px Outfit}
+.day-report-rows{display:grid;gap:8px;margin-bottom:16px}
+.day-report-rows>div{display:flex;justify-content:space-between;align-items:baseline;padding:10px 14px;border-radius:12px;background:#e8eee1;color:#244b42}
+.day-report-rows span{font-size:13px;color:#64736c}
+.day-report-rows b{font:800 18px Outfit;font-variant-numeric:tabular-nums}
+.day-report-rows .is-loss b{color:#a93c36}
+.day-report button{width:100%;padding:14px 22px;border-radius:13px;background:var(--green);color:white;font-weight:800;letter-spacing:.05em}
