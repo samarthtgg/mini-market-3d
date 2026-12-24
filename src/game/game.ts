@@ -946,7 +946,8 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
    const roof=add(new THREE.ConeGeometry(.36,.24,4),iron,lx,4.34,0);roof.rotation.y=Math.PI/4
    add(new THREE.SphereGeometry(.055,10,8),bronze,lx,4.48,0)
    add(new THREE.SphereGeometry(.38,14,10),halo,lx,ly,0)
-   const lampLight=new THREE.PointLight('#ffd28a',1.25,22,2);lampLight.name='roadside-lamp-light';lampLight.position.set(lx,ly,0);post.add(lampLight); this.roadLampLights.push(lampLight)
+   add(new THREE.SphereGeometry(.78,16,12),halo,lx,ly,0)
+   const lampLight=new THREE.PointLight('#ffd28a',1.25,36,1.7);lampLight.name='roadside-lamp-light';lampLight.position.set(lx,ly,0);post.add(lampLight); this.roadLampLights.push(lampLight)
    this.scene.add(post);this.obstacles.push({x:post.position.x,z,w:.36,d:.36})
   }
  }
@@ -961,9 +962,9 @@ private advanceDay():void{this.day++;const bill=10+this.electricityDebt;if(this.
   this.skyColor.copy(this.daySky).lerp(this.nightSky,f);(this.scene.fog as THREE.Fog).color.copy(this.skyColor)
   this.hemiLight.color.copy(this.dayHemi).lerp(this.nightHemi,f);this.hemiLight.groundColor.copy(this.dayGround).lerp(this.nightGround,f);this.hemiLight.intensity=1.35-1.33*f
   this.sunLight.color.copy(this.daySun).lerp(this.nightSun,f);this.sunLight.intensity=1.65-1.64*f
-  for(const light of this.roadLampLights){light.intensity=f*9;light.visible=f>.02}
-  if(this.roadLampGlass)this.roadLampGlass.emissiveIntensity=.25+3.2*f
-  if(this.roadLampHalo)this.roadLampHalo.opacity=.02+.45*f
+  for(const light of this.roadLampLights){light.intensity=f*34;light.visible=f>.02}
+  if(this.roadLampGlass)this.roadLampGlass.emissiveIntensity=.3+5.5*f
+  if(this.roadLampHalo)this.roadLampHalo.opacity=.04+.7*f
   for(const decor of this.placedDecor)this.applyDecorationNightLighting(decor.mesh)
   if(changedPhase&&!force)this.publish()
  }
