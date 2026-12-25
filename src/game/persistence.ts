@@ -14,8 +14,8 @@ export type GameSave = {
   shopOpen: boolean
   player: { x: number; z: number; yaw: number; avatarYaw: number; pitch: number; camera: 'first' | 'third' }
   stock: { id: string; qty: number; price: number; tier: PricingTier }[]
-  fixtures: { id: string; x: number; z: number; yaw: number; products: string[]; house?: boolean }[]
-  droppedFixtures: { id: string; x: number; z: number; yaw: number; products: string[] }[]
+  fixtures: { id: string; x: number; z: number; yaw: number; products: string[]; house?: boolean; upper?: boolean }[]
+  droppedFixtures: { id: string; x: number; z: number; yaw: number; products: string[]; upper?: boolean }[]
   deliveries: { id: string; qty: number }[]
   carrying: { id: string; qty: number; opened?: boolean } | null
   dropped: { id: string; qty: number; x: number; z: number; opened?: boolean }[]
@@ -67,10 +67,12 @@ export function parseGameSave(raw: string | null): GameSave | null {
         id: item.id.slice(0, 48), x: finite(item.x), z: finite(item.z), yaw: finite(item.yaw),
         products: Array.isArray(item.products) ? item.products.filter((id): id is string => typeof id === 'string').slice(0, 200) : [],
         house: item.house === true,
+        upper: item.upper === true,
       }] : []),
       droppedFixtures: list(data.droppedFixtures).flatMap(item => typeof item.id === 'string' ? [{
         id: item.id.slice(0, 48), x: finite(item.x), z: finite(item.z), yaw: finite(item.yaw),
         products: Array.isArray(item.products) ? item.products.filter((id): id is string => typeof id === 'string').slice(0, 200) : [],
+        upper: item.upper === true,
       }] : []),
       deliveries: list(data.deliveries).flatMap(item => typeof item.id === 'string' && integer(item.qty) > 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, integer(item.qty)) }] : []),
       carrying: record(data.carrying) && typeof data.carrying.id === 'string' && typeof data.carrying.qty === 'number' && Number.isInteger(data.carrying.qty) && data.carrying.qty >= 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,data.carrying.qty), opened: data.carrying.opened === true } : null,
