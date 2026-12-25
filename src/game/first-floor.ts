@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { bakeStaticGroup } from './geometry-bake'
 
 /** Second-floor showroom above the market: unlock with cash, then use the stairs. */
 export const FIRST_FLOOR = {
@@ -84,6 +85,7 @@ export function buildStairs(locked: boolean): THREE.Group {
   const glow = new THREE.Mesh(new THREE.BoxGeometry(1.44, .03, .2), new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffc966', emissiveIntensity: .55, roughness: .4 }))
   glow.position.set(-run / 2 - .04, .05, 0)
   group.add(glow)
+  bakeStaticGroup(group, { plainStandard: true, skip: mesh => { for (let node: THREE.Object3D | null = mesh.parent; node; node = node.parent) if (node.name === 'stair-door') return true; return false } })
   return group
 }
 
@@ -121,9 +123,10 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   group.add(block(12.4, 3.7, .24, wallMat, cx, 1.85, -14.15))
   group.add(block(12.4, 3.7, .24, wallMat, cx, 1.85, 13.55))
   group.add(block(12.6, .2, 28, surface('#fdfaf2', .9), cx, 3.72, -.3))
+  const skylightMat = new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff0c4', emissiveIntensity: .5, roughness: .35 })
   for (const z of [-8, 0, 8]) {
     for (let i = 0; i < 3; i++) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff0c4', emissiveIntensity: .2, roughness: .35 }))
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), skylightMat)
       panel.position.set(cx - 3 + i * 3, 3.58, z)
       group.add(panel)
     }
@@ -166,12 +169,8 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   sign.position.set(cx, 2.95, -13.98)
   group.add(sign)
 
-  // Soft warm showroom lighting (hidden with the group until the floor is unlocked).
-  for (const z of [-7.5, 0.5, 8.5]) {
-    const lamp = new THREE.PointLight('#fff0d4', .5, 14, 1.8)
-    lamp.position.set(cx, 3.15, z)
-    group.add(lamp)
-  }
-
+  // The showroom is lit by the sky light and the boosted hemisphere light while upstairs,
+  // so it needs no extra real-time lamps. Bake the shell into a few draw calls.
+  bakeStaticGroup(group, { plainStandard: true })
   return { group, obstacles }
 }

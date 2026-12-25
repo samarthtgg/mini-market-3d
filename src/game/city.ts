@@ -10,6 +10,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * kind and no extra lights or shadows so it stays cheap on low-end phones.
  */
 export const CITY_ROAD = { halfLength: 88, minZ: 26.5, maxZ: 38.5 } as const
+/** Far-pavement tree row leaves the gap at the player's house door. */
+const HOUSE_TREE_GAP = 8.5
 
 type VehicleKind = 'car' | 'van' | 'bus'
 type Vehicle = { mesh: THREE.Mesh; x: number; z: number; dir: 1 | -1; speed: number }
@@ -236,6 +238,7 @@ export class CityLife {
     this.buildRoad()
     this.buildHouses()
     this.buildLamps()
+    this.buildTrees()
     this.buildTraffic()
     this.buildPedestrians()
   }
@@ -450,6 +453,40 @@ export class CityLife {
     for (const part of parts) if (part) this.scene.add(part)
   }
 
+  /** Street trees line both pavements: instanced trunks and two-tone crowns, no extra draw calls per tree. */
+  private buildTrees(): void {
+    const random = makeRng(9001)
+    const spots: [number, number][] = []
+    for (const side of [-1, 1]) {
+      for (let x = 26; x <= 82; x += 8) spots.push([side * x, 25.55])
+      for (let x = 22; x <= 82; x += 8) {
+        if (Math.abs(x + HOUSE_TREE_GAP) < 4.6) continue
+        spots.push([-side * x, 41.15])
+      }
+    }
+    const trunks: Instance[] = []
+    const crowns: Instance[] = []
+    const leafColors = ['#3f8a4e', '#4f9c57', '#5bac5e', '#357a47', '#6ab45f'].map(col)
+    for (const [x, z] of spots) {
+      const scale = 0.86 + random() * 0.34
+      const tilt = (random() - 0.5) * 0.12
+      addInstance(trunks, x, 0.95 * scale, z, scale, scale, scale, 0, col('#7a5638'))
+      const leaf = pick(leafColors, random)
+      addInstance(crowns, x + tilt, 2.45 * scale, z, 1.15 * scale, 1.05 * scale, 1.15 * scale, random() * Math.PI, leaf)
+      addInstance(crowns, x - tilt * 1.6 + 0.22, 2.05 * scale, z + 0.18, 0.84 * scale, 0.78 * scale, 0.84 * scale, random() * Math.PI, leaf)
+      addInstance(crowns, x + tilt + 0.05, 3.05 * scale, z - 0.1, 0.76 * scale, 0.72 * scale, 0.76 * scale, random() * Math.PI, leafColors[(leafColors.indexOf(leaf) + 1) % leafColors.length])
+    }
+    const trunkMesh = makeInstanced(new THREE.CylinderGeometry(0.12, 0.2, 1.9, 7), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94 }), trunks)
+    const crownMesh = makeInstanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true }), crowns)
+    if (trunkMesh) { trunkMesh.castShadow = false; trunkMesh.receiveShadow = true; this.scene.add(trunkMesh) }
+    if (crownMesh) { crownMesh.castShadow = false; crownMesh.receiveShadow = true; this.scene.add(crownMesh) }
+    // Small tree pits in the paving around each trunk.
+    const pits: Instance[] = []
+    for (const [x, z] of spots) addInstance(pits, x, 0.005, z, 1.5, 0.012, 1.3, 0, col('#6f5b44'))
+    const pitMesh = makeInstanced(unitBoxSafe(), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }), pits)
+    if (pitMesh) this.scene.add(pitMesh)
+  }
+
   private buildTraffic(): void {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.28 })
     const carPaint = ['#c94f43', '#3f7fbf', '#e6b84d', '#58a36b', '#e8e3da', '#7a5ca8', '#d97b32', '#49545c'].map(col)
@@ -466,6 +503,7 @@ export class CityLife {
       lane.kinds.forEach((kind, index) => {
         const paint = kind === 'bus' ? pick(busPaint, random) : pick(carPaint, random)
         const mesh = new THREE.Mesh(vehicleGeometry(kind, paint), material)
+        mesh.userData.dynamic = true
         mesh.castShadow = false
         mesh.receiveShadow = false
         const x = -CITY_ROAD.halfLength + 4 + ((index + 0.35 + random() * 0.3) / lane.kinds.length) * span

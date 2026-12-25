@@ -10,7 +10,7 @@ type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: 
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
   low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
   medium: { pixelRatio: 1, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
-  high: { pixelRatio: 1.25, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
+  high: { pixelRatio: 1.25, shadows: true, shadowMap: 1536, bloom: true, antialias: true },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -41,14 +41,14 @@ export class Renderer {
   private slowFor = 0
   private fastFor = 0
   private bloomEnabled = true
-  private static readonly MIN_SCALE = 0.85
+  private static readonly MIN_SCALE = 0.55
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance', stencil: false })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 0.9
+    this.gl.toneMappingExposure = 0.95
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     const pmrem = new THREE.PMREMGenerator(this.gl)
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -59,6 +59,11 @@ export class Renderer {
 
   get shadowMapSize(): number {
     return this.preset.shadowMap
+  }
+
+  /** Current internal render scale, exposed for diagnostics. */
+  get scale(): number {
+    return this.renderScale
   }
 
   private targetRatio(): number {
@@ -95,8 +100,8 @@ export class Renderer {
       this.slowFor = 0
       return
     }
-    this.frameTime += (Math.min(delta, 0.4) - this.frameTime) * 0.05
-    if (this.frameTime > 1 / 40) {
+    this.frameTime += (Math.min(delta, 0.4) - this.frameTime) * 0.12
+    if (this.frameTime > 1 / 44) {
       this.slowFor += Math.min(delta, 0.5)
       this.fastFor = 0
     } else if (this.frameTime < 1 / 57) {
@@ -106,14 +111,15 @@ export class Renderer {
       this.slowFor = 0
       this.fastFor = 0
     }
-    if (this.slowFor > 1) {
+    if (this.slowFor > 0.55) {
       if (this.renderScale > Renderer.MIN_SCALE) {
-        this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale - 0.08)
+        this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale * 0.86)
         this.slowFor = 0
+        this.fastFor = 0
         this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
         this.resize()
       } else if (this.bloomEnabled && this.preset.bloom) {
-        // Keep the picture sharp. Drop the expensive bloom pass before lowering resolution more.
+        // Drop the expensive bloom pass before the picture gets too soft.
         this.bloomEnabled = false
         this.slowFor = 0
         this.bloom?.dispose()
@@ -121,8 +127,8 @@ export class Renderer {
         this.composer = undefined
         this.bloom = undefined
       }
-    } else if (this.fastFor > 3.5 && this.renderScale < 1) {
-      this.renderScale = Math.min(1, this.renderScale + 0.06)
+    } else if (this.fastFor > 4 && this.renderScale < 1) {
+      this.renderScale = Math.min(1, this.renderScale + 0.05)
       this.fastFor = 0
       this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
       this.resize()
@@ -137,7 +143,7 @@ export class Renderer {
     const size = this.gl.getSize(new THREE.Vector2())
     this.composer = new EffectComposer(this.gl)
     this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, 0.4, 0.32, 1.28)
+    this.bloom = new UnrealBloomPass(size, 0.36, 0.32, 1.28)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     this.composer.setPixelRatio(this.gl.getPixelRatio())
@@ -169,7 +175,7 @@ export class Renderer {
     }
     if (!scene.environment && this.environment) {
       scene.environment = this.environment
-      scene.environmentIntensity = 0.16
+      scene.environmentIntensity = 0.38
     }
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()

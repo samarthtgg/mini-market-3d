@@ -471,7 +471,7 @@ async function boot(): Promise<void> {
   window.setInterval(renderCashEvent, 500)
   new TouchControls(root, input, () => game?.mode === 'playing')
   window.setTimeout(() => { root.querySelector('.boot')?.classList.add('hidden'); show('.title') }, 600)
-  ;(window as any).__game = { game, input, save, get snapshot() { return snap } }
+  ;(window as any).__game = { game, input, save, renderer, loop, get snapshot() { return snap } }
 }
 
 if ('serviceWorker' in navigator) {
