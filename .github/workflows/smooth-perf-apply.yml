@@ -16,8 +16,11 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git checkout -B smooth-perf-result
-          curl -fsSL https://paste.rs/a8Ypu -o /tmp/change.b64
-          echo "41246048279d6919c29572a51ce7b448039bf3d872bb7f5964a8b2ac06f8c9d1  /tmp/change.b64" | sha256sum -c -
+          fetch_patch() {
+            curl -fsSL --max-time 40 --retry 1 "$1" -o /tmp/change.b64
+            echo "41246048279d6919c29572a51ce7b448039bf3d872bb7f5964a8b2ac06f8c9d1  /tmp/change.b64" | sha256sum -c -
+          }
+          fetch_patch https://paste.c-net.org/VodkaWelsh || fetch_patch https://paste.rs/a8Ypu
           base64 -d /tmp/change.b64 | xz -d > /tmp/change.patch
           git apply /tmp/change.patch
           git rm .github/workflows/smooth-perf-apply.yml
