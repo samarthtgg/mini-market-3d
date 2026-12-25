@@ -242,11 +242,11 @@ describe('shop progression and supplier deliveries', () => {
     game.closeComputer()
     state.player.set(4.1, 0, 17.9)
     state.interact()
-    products.find(product => product.id === 'bread')!.qty = 17
+    products.find(product => product.id === 'bread')!.qty = 27
     state.player.set(0, 0, -2.3)
     state.interact()
-    expect(game.getStats().stock.find(product => product.id === 'bread')?.qty).toBe(18)
-    expect(game.getStats().carrying).toEqual({ id: 'bread', qty: 5 })
+    expect(game.getStats().stock.find(product => product.id === 'bread')?.qty).toBe(30)
+    expect(game.getStats().carrying).toEqual({ id: 'bread', qty: 3 })
     expect(state.carryMesh?.parent).toBe(state.playerMesh)
     expect(audio.play).toHaveBeenCalled()
     expect(toast).toHaveBeenCalled()
@@ -402,8 +402,8 @@ describe('shop progression and supplier deliveries', () => {
     }
     state.shoppers.push(shopper)
     state.completeShoppingStop(shopper)
-    expect(shelf.displayedProducts).toHaveLength(17)
-    expect(shelf.displayCount).toBe(17)
+    expect(shelf.displayedProducts).toHaveLength(23)
+    expect(shelf.displayCount).toBe(23)
     expect(bread.qty).toBe(15)
 
     state.player.set(shelf.x, 0, shelf.z)
@@ -411,9 +411,9 @@ describe('shop progression and supplier deliveries', () => {
     state.placeCarriedProduct()
 
     expect(state.carrying.qty).toBe(0)
-    expect(shelf.displayCount).toBe(18)
+    expect(shelf.displayCount).toBe(24)
     const positions = shelf.displayedProducts.map((item: { mesh: THREE.Group }) => item.mesh.position.toArray().map(value => value.toFixed(3)).join(','))
-    expect(new Set(positions).size).toBe(18)
+    expect(new Set(positions).size).toBe(24)
   })
 
   it('builds warm street lamps along both sides of the road', () => {

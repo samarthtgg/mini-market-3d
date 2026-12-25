@@ -28,43 +28,64 @@ const cyl = (rt: number, rb: number, h: number, material: THREE.Material, x: num
   return part
 }
 
-/** Visual staircase placed in the market corner. The barrier hides when the floor is unlocked. */
+/**
+ * Walkable staircase in the market corner with a top landing and a door to the second floor.
+ * The door stays closed until the ₹5,000 permit is paid; `setStairLock` swings it open.
+ */
+export const STAIR = { run: 2.7, rise: 3.3, bottomX: 10.75, topX: 13.45, halfWidth: .78 } as const
+
 export function buildStairs(locked: boolean): THREE.Group {
   const group = new THREE.Group()
   group.name = 'first-floor-stairs'
   const stepMat = surface('#c9a878', .72)
   const riserMat = surface('#efe3cf', .8)
   const railMat = surface('#2f4a44', .45, .35)
-  const steps = 12
+  const trimMat = surface('#b38a3c', .6, .2)
+  const frameMat = surface('#31514a', .5, .3)
+  const { run, rise } = STAIR
+  const steps = 14
   for (let i = 0; i < steps; i++) {
-    const rise = (i + 1) / steps * 3.3
-    const x = -1.35 + (i + .5) * (2.7 / steps)
-    group.add(block(2.7 / steps + .02, rise, 1.32, riserMat, x, rise / 2, 0))
-    group.add(block(2.7 / steps + .05, .06, 1.4, stepMat, x, rise + .01, 0))
+    const h = (i + 1) / steps * rise
+    const x = -run / 2 + (i + .5) * (run / steps)
+    group.add(block(run / steps + .02, h, 1.32, riserMat, x, h / 2, 0))
+    group.add(block(run / steps + .05, .06, 1.42, stepMat, x, h + .01, 0))
   }
-  for (const z of [-.7, .7]) {
-    const rail = block(.07, .09, 0, railMat, 0, 0, 0)
-    rail.geometry.dispose()
-    rail.geometry = new THREE.BoxGeometry(3.2, .09, .07)
-    rail.position.set(0, 1.25, z)
-    rail.rotation.z = Math.atan2(3.3, 2.7)
+  // Closed side stringers and full-length handrails so the staircase reads as complete.
+  const slope = Math.atan2(rise, run), length = Math.hypot(run, rise)
+  for (const z of [-.72, .72]) {
+    const stringer = block(length + .1, .32, .08, stepMat, 0, rise / 2 - .12, z)
+    stringer.rotation.z = slope
+    group.add(stringer)
+    const rail = block(length + .1, .09, .075, railMat, 0, rise / 2 + 1.0, z)
+    rail.rotation.z = slope
     group.add(rail)
-    for (const x of [-1.25, -.45, .35, 1.2]) {
-      const y = (x + 1.35) / 2.7 * 3.3
-      group.add(block(.06, 1.05, .06, railMat, x, y + .52, z))
+    for (let i = 0; i <= 4; i++) {
+      const t = i / 4, px = -run / 2 + t * run, py = t * rise
+      group.add(block(.06, 1.0, .06, railMat, px, py + .5, z))
     }
   }
-  const barrier = block(2.9, 1.05, .08, surface('#b38a3c', .6, .2), 0, .62, .74)
-  barrier.name = 'stair-barrier'
-  barrier.visible = locked
-  group.add(barrier)
-  const chain = block(2.9, .07, .09, surface('#d8b25e', .35, .55), 0, .95, .74)
-  chain.name = 'stair-chain'
-  chain.visible = locked
-  group.add(chain)
+  // Upper landing and door frame.
+  group.add(block(.62, .16, 1.54, stepMat, run / 2 + .3, rise - .08, 0))
+  const doorX = run / 2 + .6
+  for (const z of [-.68, .68]) group.add(block(.14, 2.3, .12, frameMat, doorX, rise + 1.15, z))
+  group.add(block(.16, .16, 1.5, frameMat, doorX, rise + 2.3, 0))
+  // Door panel on a hinge. Closed at first; it swings open after the permit is paid.
+  const door = new THREE.Group()
+  door.name = 'stair-door'
+  door.position.set(doorX, rise, -.62)
+  door.add(block(.075, 2.14, 1.24, surface('#8a5a34', .58), 0, 1.07, .62))
+  door.add(block(.085, 1.7, .86, surface('#c79b62', .55), 0, 1.1, .62))
+  door.add(block(.11, .05, .2, trimMat, -.09, 1.05, 1.1))
+  door.rotation.y = locked ? 0 : 1.35
+  group.add(door)
+  const lockMat = new THREE.MeshStandardMaterial({ color: locked ? '#e0453a' : '#3be07a', emissive: locked ? '#e0453a' : '#3be07a', emissiveIntensity: 1.2, roughness: .35 })
+  const lockLight = new THREE.Mesh(new THREE.SphereGeometry(.055, 12, 10), lockMat)
+  lockLight.name = 'stair-lock-light'
+  lockLight.position.set(doorX - .1, rise + 1.2, 0)
+  group.add(lockLight)
   // A warm guide strip marks the bottom step.
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(2.9, .03, .2), new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffc966', emissiveIntensity: .9, roughness: .4 }))
-  glow.position.set(0, .05, .74)
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(1.44, .03, .2), new THREE.MeshStandardMaterial({ color: '#ffe2a0', emissive: '#ffc966', emissiveIntensity: .55, roughness: .4 }))
+  glow.position.set(-run / 2 - .04, .05, 0)
   group.add(glow)
   return group
 }
@@ -96,7 +117,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   group.add(block(12.6, .2, 28, surface('#f7f2e6', .9), cx, 3.72, -.3))
   for (const z of [-8, 0, 8]) {
     for (let i = 0; i < 3; i++) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), new THREE.MeshStandardMaterial({ color: '#fff7e2', emissive: '#fff0c4', emissiveIntensity: .85, roughness: .35 }))
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), new THREE.MeshStandardMaterial({ color: '#fff7e2', emissive: '#fff0c4', emissiveIntensity: .32, roughness: .35 }))
       panel.position.set(cx - 3 + i * 3, 3.58, z)
       group.add(panel)
     }
@@ -161,7 +182,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   obstacles.push({ x: sofaX, z: 4.0, w: 1.6, d: .9 })
   const tvX = cx + 5.72
   group.add(block(.45, .62, 2.8, darkMat, tvX, .31, 5.6))
-  const tv = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.15, 2.1), new THREE.MeshStandardMaterial({ color: '#12262d', emissive: '#2d6f86', emissiveIntensity: .9, roughness: .25, metalness: .2 }))
+  const tv = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.15, 2.1), new THREE.MeshStandardMaterial({ color: '#12262d', emissive: '#2d6f86', emissiveIntensity: .45, roughness: .25, metalness: .2 }))
   tv.position.set(tvX - .22, 1.55, 5.6)
   group.add(tv)
   obstacles.push({ x: tvX, z: 5.6, w: .55, d: 2.9 })
@@ -202,7 +223,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
     ctx.fillStyle = '#ffe8b0'
     ctx.font = 'bold 56px system-ui'
     ctx.textAlign = 'center'
-    ctx.fillText('FIRST FLOOR', 384, 70)
+    ctx.fillText('SECOND FLOOR', 384, 70)
     ctx.font = 'bold 30px system-ui'
     ctx.fillStyle = '#cfe7db'
     ctx.fillText('HOME & LIFESTYLE SHOWROOM', 384, 122)
@@ -213,9 +234,9 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   sign.position.set(cx, 2.95, -13.98)
   group.add(sign)
 
-  // Warm showroom lighting (hidden with the group until the floor is unlocked).
+  // Soft warm showroom lighting (hidden with the group until the floor is unlocked).
   for (const z of [-7.5, 0.5, 8.5]) {
-    const lamp = new THREE.PointLight('#ffe9c6', 2.6, 13, 1.6)
+    const lamp = new THREE.PointLight('#ffe9c6', .9, 13, 1.8)
     lamp.position.set(cx, 3.15, z)
     group.add(lamp)
   }

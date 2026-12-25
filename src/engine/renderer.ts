@@ -9,8 +9,8 @@ import type { Quality } from './save'
 type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
   low: { pixelRatio: 1, shadows: false, shadowMap: 512, bloom: false, antialias: false },
-  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
-  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
+  medium: { pixelRatio: 1, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
+  high: { pixelRatio: 1.25, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -25,6 +25,7 @@ export function suggestQuality(): Quality {
 /**
  * Owns the WebGL renderer, the optional post-processing chain and resize handling.
  * Scenes call `render(scene, camera)`; they never touch the composer directly.
+ * When frames get slow, the render resolution drops smoothly so play stays responsive.
  */
 export class Renderer {
   readonly gl: THREE.WebGLRenderer
@@ -34,13 +35,18 @@ export class Renderer {
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
   private environment?: THREE.Texture
+  private renderScale = 1
+  private frameTime = 1 / 60
+  private lastFrameAt = 0
+  private slowFor = 0
+  private fastFor = 0
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance' })
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance', stencil: false })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 1.1
+    this.gl.toneMappingExposure = 0.95
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     const pmrem = new THREE.PMREMGenerator(this.gl)
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -53,15 +59,61 @@ export class Renderer {
     return this.preset.shadowMap
   }
 
+  private targetRatio(): number {
+    return Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio)
+  }
+
   applyQuality(quality: Quality): void {
     this.preset = QUALITY_PRESETS[quality]
+    this.renderScale = 1
+    this.slowFor = 0
+    this.fastFor = 0
     this.gl.shadowMap.enabled = this.preset.shadows
-    this.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio))
+    this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
     this.composer?.dispose()
     this.composer = undefined
     this.bloom = undefined
     this.resize()
+  }
+
+  private adapt(now: number): void {
+    if (!this.lastFrameAt) {
+      this.lastFrameAt = now
+      return
+    }
+    const delta = (now - this.lastFrameAt) / 1000
+    this.lastFrameAt = now
+    if (delta <= 0 || delta > 1.2) {
+      this.slowFor = 0
+      return
+    }
+    if (document.visibilityState && document.visibilityState !== 'visible') {
+      this.slowFor = 0
+      return
+    }
+    this.frameTime += (Math.min(delta, 0.4) - this.frameTime) * 0.05
+    if (this.frameTime > 1 / 40) {
+      this.slowFor += Math.min(delta, 0.5)
+      this.fastFor = 0
+    } else if (this.frameTime < 1 / 57) {
+      this.fastFor += delta
+      this.slowFor = 0
+    } else {
+      this.slowFor = 0
+      this.fastFor = 0
+    }
+    if (this.slowFor > 1 && this.renderScale > 0.6) {
+      this.renderScale = Math.max(0.6, this.renderScale - 0.12)
+      this.slowFor = 0
+      this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
+      this.resize()
+    } else if (this.fastFor > 3.5 && this.renderScale < 1) {
+      this.renderScale = Math.min(1, this.renderScale + 0.06)
+      this.fastFor = 0
+      this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
+      this.resize()
+    }
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
@@ -72,9 +124,10 @@ export class Renderer {
     const size = this.gl.getSize(new THREE.Vector2())
     this.composer = new EffectComposer(this.gl)
     this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, 0.58, 0.36, 1.22)
+    this.bloom = new UnrealBloomPass(size, 0.4, 0.32, 1.28)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
+    this.composer.setPixelRatio(this.gl.getPixelRatio())
     this.composer.setSize(size.x, size.y)
     return this.composer
   }
@@ -83,7 +136,10 @@ export class Renderer {
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight
     this.gl.setSize(w, h, false)
-    this.composer?.setSize(w, h)
+    if (this.composer) {
+      this.composer.setPixelRatio(this.gl.getPixelRatio())
+      this.composer.setSize(w, h)
+    }
     if (this.camera) {
       this.camera.aspect = w / h
       this.camera.updateProjectionMatrix()
@@ -91,6 +147,7 @@ export class Renderer {
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    this.adapt(performance.now())
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight
     if (Math.abs(camera.aspect - w / h) > 1e-3) {
@@ -99,7 +156,7 @@ export class Renderer {
     }
     if (!scene.environment && this.environment) {
       scene.environment = this.environment
-      scene.environmentIntensity = 0.32
+      scene.environmentIntensity = 0.22
     }
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()
