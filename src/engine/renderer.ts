@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Quality } from './save'
 
 type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
@@ -32,14 +33,18 @@ export class Renderer {
   private preset: Preset
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
+  private environment?: THREE.Texture
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance' })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 1.14
+    this.gl.toneMappingExposure = 1.1
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
+    const pmrem = new THREE.PMREMGenerator(this.gl)
+    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    pmrem.dispose()
     this.applyQuality(quality)
     window.addEventListener('resize', () => this.resize())
   }
@@ -91,6 +96,10 @@ export class Renderer {
     if (Math.abs(camera.aspect - w / h) > 1e-3) {
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+    }
+    if (!scene.environment && this.environment) {
+      scene.environment = this.environment
+      scene.environmentIntensity = 0.32
     }
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()

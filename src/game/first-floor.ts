@@ -1,9 +1,8 @@
 import * as THREE from 'three'
 
-/** First-floor showroom above the market: unlock with cash and XP, then use the stairs. */
+/** First-floor showroom above the market: unlock with cash, then use the stairs. */
 export const FIRST_FLOOR = {
   cost: 5000,
-  xp: 100,
   centerX: 26,
   minX: 20.8,
   maxX: 31.2,

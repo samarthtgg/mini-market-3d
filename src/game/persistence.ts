@@ -7,7 +7,6 @@ export type GameSave = {
   dayElapsed?: number
   electricityDebt?: number
   cash: number
-  xp?: number
   firstFloorUnlocked?: boolean
   revenue: number
   served: number
@@ -48,7 +47,6 @@ export function parseGameSave(raw: string | null): GameSave | null {
       dayElapsed: Math.max(0, Math.min(1799, finite(data.dayElapsed))),
       electricityDebt: Math.min(1_000_000_000, integer(data.electricityDebt)),
       cash: Math.max(0, Math.min(1_000_000_000, finite(data.cash, 250))),
-      xp: Math.max(0, Math.min(1_000_000_000, finite(data.xp))),
       firstFloorUnlocked: data.firstFloorUnlocked === true,
       revenue: integer(data.revenue),
       served: integer(data.served),
