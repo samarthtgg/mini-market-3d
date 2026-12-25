@@ -1,0 +1,28 @@
+name: apply second floor patch
+on:
+  push:
+    branches: [second-floor-apply]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B second-floor-result
+          curl -fsSL https://paste.rs/8NrTN -o /tmp/change.b64
+          echo "ccd32eb8fad9331d3e4747bd8b19a30722c56560a5e2007ab35d8535c26498b1  /tmp/change.b64" | sha256sum -c -
+          base64 -d /tmp/change.b64 | xz -d > /tmp/change.patch
+          git apply /tmp/change.patch
+          git rm .github/workflows/second-floor-apply.yml
+          git add -A
+          git commit -m "Apply second floor showroom"
+          git push origin second-floor-result
