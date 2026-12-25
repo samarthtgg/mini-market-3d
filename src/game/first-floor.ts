@@ -117,7 +117,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   group.add(block(12.6, .2, 28, surface('#f7f2e6', .9), cx, 3.72, -.3))
   for (const z of [-8, 0, 8]) {
     for (let i = 0; i < 3; i++) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), new THREE.MeshStandardMaterial({ color: '#fff7e2', emissive: '#fff0c4', emissiveIntensity: .32, roughness: .35 }))
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.4, .06, .9), new THREE.MeshStandardMaterial({ color: '#fff7e2', emissive: '#fff0c4', emissiveIntensity: .16, roughness: .35 }))
       panel.position.set(cx - 3 + i * 3, 3.58, z)
       group.add(panel)
     }
@@ -182,7 +182,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
   obstacles.push({ x: sofaX, z: 4.0, w: 1.6, d: .9 })
   const tvX = cx + 5.72
   group.add(block(.45, .62, 2.8, darkMat, tvX, .31, 5.6))
-  const tv = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.15, 2.1), new THREE.MeshStandardMaterial({ color: '#12262d', emissive: '#2d6f86', emissiveIntensity: .45, roughness: .25, metalness: .2 }))
+  const tv = new THREE.Mesh(new THREE.BoxGeometry(.06, 1.15, 2.1), new THREE.MeshStandardMaterial({ color: '#12262d', emissive: '#2d6f86', emissiveIntensity: .24, roughness: .25, metalness: .2 }))
   tv.position.set(tvX - .22, 1.55, 5.6)
   group.add(tv)
   obstacles.push({ x: tvX, z: 5.6, w: .55, d: 2.9 })
@@ -236,7 +236,7 @@ export function buildFirstFloor(): { group: THREE.Group; obstacles: { x: number;
 
   // Soft warm showroom lighting (hidden with the group until the floor is unlocked).
   for (const z of [-7.5, 0.5, 8.5]) {
-    const lamp = new THREE.PointLight('#ffe9c6', .9, 13, 1.8)
+    const lamp = new THREE.PointLight('#ffe9c6', .38, 13, 1.8)
     lamp.position.set(cx, 3.15, z)
     group.add(lamp)
   }

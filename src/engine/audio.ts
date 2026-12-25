@@ -2,8 +2,9 @@
  * Web Audio mixer with music and SFX buses. Browsers only allow audio after a user gesture, so
  * call `unlock()` from the first click/key press (the title screen does this).
  *
- * The starter ships no audio files: SFX are synthesized and the music is a generative ambient
- * pad. To use recorded assets, `load(url)` an AudioBuffer and `playBuffer()` it on either bus.
+ * On phones the context can stay suspended for a moment after the tap. The music waits for the
+ * running state, fades in slowly and passes through a compressor and filters so it never pops,
+ * crackles or buzzes through a phone speaker.
  */
 export type Sfx = 'pickup' | 'barcode' | 'checkout' | 'cash' | 'jump' | 'land' | 'hurt' | 'ui' | 'win' | 'lose' | 'dash'
 
@@ -19,22 +20,41 @@ export class Audio {
   constructor() {
     this.ctx = new AudioContext()
     this.master = this.ctx.createGain()
+    this.master.gain.value = 0.85
     this.music = this.ctx.createGain()
+    this.music.gain.value = 0.16
     this.sfx = this.ctx.createGain()
+    this.sfx.gain.value = 0.55
+    const highpass = this.ctx.createBiquadFilter()
+    highpass.type = 'highpass'
+    highpass.frequency.value = 85
+    const lowpass = this.ctx.createBiquadFilter()
+    lowpass.type = 'lowpass'
+    lowpass.frequency.value = 4200
+    const compressor = this.ctx.createDynamicsCompressor()
+    compressor.threshold.value = -20
+    compressor.knee.value = 18
+    compressor.ratio.value = 5
+    compressor.attack.value = 0.008
+    compressor.release.value = 0.25
     this.music.connect(this.master)
     this.sfx.connect(this.master)
-    this.master.connect(this.ctx.destination)
+    this.master.connect(highpass)
+    highpass.connect(lowpass)
+    lowpass.connect(compressor)
+    compressor.connect(this.ctx.destination)
   }
 
   unlock(): void {
-    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined)
   }
 
   /** Volumes in 0..1. */
   setVolumes(music: number, sfx: number, muted = false): void {
     const t = this.ctx.currentTime
-    this.music.gain.setTargetAtTime(muted ? 0 : music * 0.55, t, 0.05)
-    this.sfx.gain.setTargetAtTime(muted ? 0 : sfx * 0.8, t, 0.05)
+    const clamp01 = (value: number) => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
+    this.music.gain.setTargetAtTime(muted ? 0 : clamp01(music) * 0.34, t, 0.08)
+    this.sfx.gain.setTargetAtTime(muted ? 0 : clamp01(sfx) * 0.7, t, 0.05)
   }
 
   async load(url: string): Promise<AudioBuffer> {
@@ -65,7 +85,7 @@ export class Audio {
       o.frequency.setValueAtTime(freq, t + delay)
       o.frequency.exponentialRampToValueAtTime(Math.max(end, 20), t + delay + dur)
       g.gain.setValueAtTime(0.0001, t + delay)
-      g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.012)
+      g.gain.linearRampToValueAtTime(vol, t + delay + 0.012)
       g.gain.exponentialRampToValueAtTime(0.0001, t + delay + dur)
       o.connect(g).connect(this.sfx)
       o.start(t + delay)
@@ -94,25 +114,32 @@ export class Audio {
     let bar = 0
     const schedule = () => {
       if (!this.musicOn) return
-      const t = this.ctx.currentTime + 0.05
+      // On mobile the context can stay suspended for a moment after the tap. Wait for it to run
+      // before scheduling any note so the first chord does not burst out all at once.
+      if (this.ctx.state !== 'running') {
+        void this.ctx.resume().catch(() => undefined)
+        this.musicTimer = window.setTimeout(schedule, 120)
+        return
+      }
+      const t = this.ctx.currentTime + 0.25
       const chord = chords[bar % chords.length]
       for (const f of chord) {
-        for (const detune of [-6, 6]) {
+        for (const detune of [-5, 5]) {
           const o = this.ctx.createOscillator()
           const g = this.ctx.createGain()
           o.type = 'sine'
           o.frequency.value = f / 2
           o.detune.value = detune
           g.gain.setValueAtTime(0.0001, t)
-          g.gain.linearRampToValueAtTime(0.05, t + 1.2)
-          g.gain.linearRampToValueAtTime(0.0001, t + 4.2)
+          g.gain.linearRampToValueAtTime(0.045, t + 1.8)
+          g.gain.linearRampToValueAtTime(0.0001, t + 5.2)
           o.connect(g).connect(this.music)
           o.start(t)
-          o.stop(t + 4.4)
+          o.stop(t + 5.4)
         }
       }
       bar += 1
-      this.musicTimer = window.setTimeout(schedule, 3600)
+      this.musicTimer = window.setTimeout(schedule, 5000)
     }
     schedule()
   }

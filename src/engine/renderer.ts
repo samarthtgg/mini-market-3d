@@ -40,13 +40,15 @@ export class Renderer {
   private lastFrameAt = 0
   private slowFor = 0
   private fastFor = 0
+  private bloomEnabled = true
+  private static readonly MIN_SCALE = 0.85
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance', stencil: false })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 0.95
+    this.gl.toneMappingExposure = 0.9
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     const pmrem = new THREE.PMREMGenerator(this.gl)
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -68,6 +70,7 @@ export class Renderer {
     this.renderScale = 1
     this.slowFor = 0
     this.fastFor = 0
+    this.bloomEnabled = this.preset.bloom
     this.gl.shadowMap.enabled = this.preset.shadows
     this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
@@ -103,11 +106,21 @@ export class Renderer {
       this.slowFor = 0
       this.fastFor = 0
     }
-    if (this.slowFor > 1 && this.renderScale > 0.6) {
-      this.renderScale = Math.max(0.6, this.renderScale - 0.12)
-      this.slowFor = 0
-      this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
-      this.resize()
+    if (this.slowFor > 1) {
+      if (this.renderScale > Renderer.MIN_SCALE) {
+        this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale - 0.08)
+        this.slowFor = 0
+        this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
+        this.resize()
+      } else if (this.bloomEnabled && this.preset.bloom) {
+        // Keep the picture sharp. Drop the expensive bloom pass before lowering resolution more.
+        this.bloomEnabled = false
+        this.slowFor = 0
+        this.bloom?.dispose()
+        this.composer?.dispose()
+        this.composer = undefined
+        this.bloom = undefined
+      }
     } else if (this.fastFor > 3.5 && this.renderScale < 1) {
       this.renderScale = Math.min(1, this.renderScale + 0.06)
       this.fastFor = 0
@@ -117,7 +130,7 @@ export class Renderer {
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
-    if (!this.preset.bloom) return undefined
+    if (!this.preset.bloom || !this.bloomEnabled) return undefined
     if (this.composer && this.scene === scene && this.camera === camera) return this.composer
     this.scene = scene
     this.camera = camera
@@ -156,7 +169,7 @@ export class Renderer {
     }
     if (!scene.environment && this.environment) {
       scene.environment = this.environment
-      scene.environmentIntensity = 0.22
+      scene.environmentIntensity = 0.16
     }
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()
