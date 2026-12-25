@@ -136,3 +136,7 @@
 .pause button[data-act="resume"]{background:var(--green);color:#fff}
 @media(max-width:520px){.pause{grid-template-columns:1fr}}
 @media(orientation:landscape) and (max-height:420px){.pause{width:min(620px,96vw);padding:14px 16px;gap:6px}.pause h2{font-size:19px;margin-bottom:2px}.pause button{padding:9px 12px;font-size:12px}}
+
+/* 10-minute cash event banner */
+.event-banner{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:45;max-width:94vw;padding:7px 14px;border-radius:999px;border:1px solid #ffe08a66;background:linear-gradient(135deg,#176b58,#0e4d40);color:#ffe9a8;font:800 12px Outfit;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 22px #0a241f66;pointer-events:none}
+@media(max-width:700px){.event-banner{top:74px;font-size:11px;padding:6px 11px}}
