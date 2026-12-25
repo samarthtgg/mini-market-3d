@@ -61,3 +61,47 @@
 .day-report-rows b{font:800 18px Outfit;font-variant-numeric:tabular-nums}
 .day-report-rows .is-loss b{color:#a93c36}
 .day-report button{width:100%;padding:14px 22px;border-radius:13px;background:var(--green);color:white;font-weight:800;letter-spacing:.05em}
+
+/* Cashier view, large touch controls and first floor panel */
+#game{touch-action:none}
+.checkout-panel{width:min(480px,calc(100vw - 16px));padding:16px 18px;gap:10px;border-radius:20px;bottom:16px}
+.checkout-panel>strong{font-size:16px;letter-spacing:.05em}
+.checkout-panel .checkout-receipt span,.checkout-panel .checkout-money span,.checkout-panel .change-total span{font-size:13px}
+.checkout-panel .checkout-receipt b{font-size:15px}
+.checkout-panel .checkout-total{font-size:22px!important;color:#0d5949!important}
+.checkout-panel .checkout-offer b{font-size:30px}
+.checkout-panel button{min-height:56px;padding:14px 16px;font-size:16px;border-radius:14px}
+.checkout-panel .big-btn{background:linear-gradient(180deg,#1c8069,#0d5949);font-size:18px;letter-spacing:.04em;box-shadow:0 5px 0 #083a30}
+.checkout-panel .big-btn:disabled{box-shadow:none}
+.checkout-panel .secondary{background:#e8ece3;color:#344940;min-height:52px;font-size:14px}
+.cashier-hint{margin:0;padding:8px 10px;border-radius:10px;background:#eef6ee;color:#1c5a4c;font-size:13px;font-weight:700;text-align:center}
+.checkout-footer{display:flex;gap:8px;justify-content:flex-end}
+.checkout-footer .secondary{flex:0 1 auto;padding:10px 18px}
+.denomination-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+.checkout-panel .denomination-grid button{min-height:62px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:18px!important;border-radius:12px!important;padding:8px!important}
+.checkout-panel .denomination-grid button small{font-size:10px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.checkout-panel .denomination-grid .denom-note{background:linear-gradient(180deg,#d9f0d2,#bfe4bb);color:#174a35;border:1px solid #a8d6a4}
+.checkout-panel .denomination-grid .denom-coin{background:linear-gradient(180deg,#ffe9a8,#f0c95e);color:#4a3410;border:1px solid #d9b04a}
+.change-actions{grid-template-columns:1fr 1.4fr!important;gap:10px!important}
+.change-actions .big-btn{min-height:62px!important}
+.pos-keypad{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+.checkout-panel .pos-keypad button{min-height:58px!important;font-size:20px!important;border-radius:12px!important}
+.checkout-panel .pos-keypad .ok-key{grid-column:1/-1;background:linear-gradient(180deg,#1c8069,#0d5949)!important;color:#fff!important;font-size:20px!important;min-height:60px!important}
+.pos-terminal{padding:14px 16px!important;border-radius:16px!important}
+.pos-terminal b{font-size:30px!important}
+.pos-terminal.has-error{border-color:#a33a2f}
+.payment-error,.payment-approved{display:block;margin-top:4px;font:800 13px Outfit;font-style:normal;letter-spacing:.04em;text-align:center}
+.payment-error{color:#ff9c8a}
+.payment-approved{color:#8bffad}
+.approval-banner{display:grid;gap:4px;justify-items:center;padding:10px 6px;border-radius:14px;background:#0d5949;color:#eafff0}
+.approval-banner b{font:900 30px Outfit;letter-spacing:.08em;color:#9dffb9}
+.approval-banner span{font:700 14px Outfit}
+.cashier-mode .crosshair,.cashier-mode .prompt{display:none!important}
+.cashier-mode .touch-actions,.cashier-mode .stick{visibility:hidden}
+.first-floor-card{margin-top:14px;padding:12px;border-radius:12px;background:#eef2e8}
+.first-floor-card h3{margin-top:0}
+.first-floor-card p{margin:0 0 8px;font-size:12px}
+.first-floor-card button{width:100%;min-height:46px}
+.stat-xp b strong{color:#b8791a}
+@media(max-width:520px){.checkout-panel{bottom:12px;max-height:62dvh;padding:12px}.checkout-panel button{min-height:52px}.checkout-panel .denomination-grid button{min-height:56px!important;font-size:16px!important}.checkout-panel .pos-keypad button{min-height:52px!important}.checkout-panel .change-actions .big-btn{min-height:56px!important}}
+@media(min-width:760px){.cashier-mode .checkout-panel{left:auto;right:16px;transform:none;bottom:16px;width:min(390px,38vw);max-height:calc(100dvh - 130px)}}

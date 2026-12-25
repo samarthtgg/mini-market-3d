@@ -6,7 +6,7 @@ import { SaveStore, type SaveData, type Quality } from './engine/save'
 import type { Game, Snapshot } from './game/game'
 import { ITEMS_PER_CARTON, MAX_ORDER_CARTONS } from './game/catalog'
 import { TouchControls } from './ui/touch'
-import { normalizePaymentInput, parsePaymentAmount } from './ui/payment'
+import { normalizePaymentInput } from './ui/payment'
 import { productPhoto } from './ui/product-photo'
 
 async function boot(): Promise<void> {
@@ -21,10 +21,10 @@ async function boot(): Promise<void> {
 
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
   <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><button data-act="install" id="installApp" class="install-app hidden">INSTALL AS AN APP</button><small>Android: install from Chrome’s menu or use the install button when it appears.</small><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop · V fridge</small><small>Cross the road to your house: stock its fridge and shelf, eat, drink, wash and sleep to skip the night.</small></div></section>
-  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats" aria-label="Store stats"><span class="stat-card stat-cash"><small>CASH</small><b><i>₹</i><strong id="cash">250</strong></b></span><span class="stat-card"><small>SALES</small><b><i>₹</i><strong id="revenue">0</strong></b></span><span class="stat-card"><small>GUESTS</small><b><strong id="served">0</strong></b></span><span class="stat-card"><small>STORE LVL</small><b><strong id="level">1</strong></b></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button><div class="needs" id="needs" aria-label="Your needs"><div class="need" data-need="hunger" title="Hunger"><span class="need-icon" aria-hidden="true">🍚</span><div class="need-track"><i id="need-hunger"></i></div></div><div class="need" data-need="thirst" title="Thirst"><span class="need-icon" aria-hidden="true">💧</span><div class="need-track"><i id="need-thirst"></i></div></div><div class="need" data-need="energy" title="Energy"><span class="need-icon" aria-hidden="true">⚡</span><div class="need-track"><i id="need-energy"></i></div></div><div class="need" data-need="hygiene" title="Hygiene"><span class="need-icon" aria-hidden="true">🧼</span><div class="need-track"><i id="need-hygiene"></i></div></div></div></header>
+  <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats" aria-label="Store stats"><span class="stat-card stat-cash"><small>CASH</small><b><i>₹</i><strong id="cash">250</strong></b></span><span class="stat-card"><small>SALES</small><b><i>₹</i><strong id="revenue">0</strong></b></span><span class="stat-card"><small>GUESTS</small><b><strong id="served">0</strong></b></span><span class="stat-card"><small>STORE LVL</small><b><strong id="level">1</strong></b></span><span class="stat-card stat-xp"><small>XP</small><b><strong id="xp">0</strong></b></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button><div class="needs" id="needs" aria-label="Your needs"><div class="need" data-need="hunger" title="Hunger"><span class="need-icon" aria-hidden="true">🍚</span><div class="need-track"><i id="need-hunger"></i></div></div><div class="need" data-need="thirst" title="Thirst"><span class="need-icon" aria-hidden="true">💧</span><div class="need-track"><i id="need-thirst"></i></div></div><div class="need" data-need="energy" title="Energy"><span class="need-icon" aria-hidden="true">⚡</span><div class="need-track"><i id="need-energy"></i></div></div><div class="need" data-need="hygiene" title="Hygiene"><span class="need-icon" aria-hidden="true">🧼</span><div class="need-track"><i id="need-hygiene"></i></div></div></div></header>
   <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="fridge" id="fridgeAction" class="hidden">OPEN FRIDGE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button><button data-act="camera" class="camera-touch" aria-label="Switch camera view">FIRST PERSON</button></div></div>
-  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><div class="first-floor-card"><h3>First floor</h3><p id="firstFloorStatus">Locked · needs 100 XP and ₹5,000</p><button data-act="unlockFirstFloor" id="unlockFirstFloor">Unlock first floor · ₹5,000 + 100 XP</button></div><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
   <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
   <section class="day-report hidden" id="dayReport" aria-live="polite"><p class="eyebrow">DAY-END REPORT</p><h2 id="dayReportTitle">Day 1</h2><div class="day-report-rows"><div><span>Sales</span><b id="dayReportSales">₹0</b></div><div><span>Costs</span><b id="dayReportCosts">₹0</b></div><div id="dayReportProfitRow"><span>Profit</span><b id="dayReportProfit">₹0</b></div><div><span>Lost shoppers</span><b id="dayReportLost">0</b></div></div><button data-act="closeDayReport">Continue trading</button></section>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
@@ -158,6 +158,9 @@ async function boot(): Promise<void> {
     setText('#revenue', state.revenue.toLocaleString('en-IN'))
     setText('#served', String(state.served))
     setText('#level', String(state.level))
+    setText('#xp', state.xp.toLocaleString('en-IN'))
+    setText('#firstFloorStatus', state.firstFloorUnlocked ? (state.upstairs ? 'Unlocked · you are on the first floor showroom' : 'Unlocked · use the stairs in the market corner to go up') : `Locked · needs 100 XP and ₹5,000 (you have ${state.xp} XP)`)
+    { const unlockButton = q<HTMLButtonElement>('#unlockFirstFloor'); const canUnlock = state.cash >= 5000 && state.xp >= 100; unlockButton.disabled = state.firstFloorUnlocked || !canUnlock; const unlockLabel = state.firstFloorUnlocked ? 'First floor unlocked' : canUnlock ? 'Unlock first floor · ₹5,000 + 100 XP' : 'Need 100 XP and ₹5,000'; if (unlockButton.textContent !== unlockLabel) unlockButton.textContent = unlockLabel }
     const needLabels = { hunger: 'Hunger', thirst: 'Thirst', energy: 'Energy', hygiene: 'Hygiene' } as const
     for (const key of ['hunger', 'thirst', 'energy', 'hygiene'] as const) {
       const value = Math.max(0, Math.min(100, state.needs[key])), row = q<HTMLElement>(`.need[data-need="${key}"]`), bar = q<HTMLElement>(`#need-${key}`), rounded = Math.round(value)
@@ -190,41 +193,67 @@ async function boot(): Promise<void> {
     const rentBadge = cashierActive ? 'ACTIVE' : '₹600'
     if (cashierRent.querySelector('b')!.textContent !== rentBadge) cashierRent.querySelector('b')!.textContent = rentBadge
     setText('#expandCost', state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`)
-    setText('#prompt', state.prompt || 'Go to a checkout and press E to scan a basket')
+    setText('#prompt', state.prompt || 'Walk to a checkout counter and press E, or tap the counter, to use the cashier view')
     setText('#order', state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : '')
     const checkoutPanel = q<HTMLElement>('#checkoutPanel')
-    const checkoutKey = JSON.stringify([state.checkout, state.checkout?.stage === 'scanning' ? state.order : ''])
+    const checkoutKey = JSON.stringify([state.checkout, state.lastApproval, state.checkout?.stage === 'scanning' ? state.order : ''])
     if (checkoutKey !== lastCheckoutKey) {
-    lastCheckoutKey = checkoutKey
-    if (!state.checkout) {
-      checkoutPanel.classList.add('hidden')
-      checkoutPanel.innerHTML = ''
-    } else if (state.checkout.stage === 'scanning') {
-      checkoutPanel.classList.remove('hidden')
-      const scanned = state.checkout.itemsScanned
-      const total = state.checkout.itemsTotal
-      checkoutPanel.innerHTML = `<strong>REGISTER · BARCODE SCANNING</strong><div class="checkout-receipt"><span>Scanned</span><b>${scanned} / ${total} items</b><span>Next basket items</span><b>${escapeHTML(state.order || 'All items scanned')}</b></div><button type="button" data-act="scanItem" ${scanned >= total ? 'disabled' : ''}>SCAN NEXT ITEM</button><small>Move each product across the scanner to ring it up individually.</small>`
-    } else if (state.checkout.stage === 'payment') {
-      checkoutPanel.classList.remove('hidden')
-      const isCash = state.checkout.method === 'cash'
-      checkoutPanel.innerHTML = `<strong>CHECKOUT · ${isCash ? 'CASH' : 'CARD'} · ₹${state.checkout.total.toFixed(2)}</strong><div class="checkout-receipt"><span>Scan status</span><b>All barcodes scanned</b><span>Amount due</span><b>₹${state.checkout.total.toFixed(2)}</b></div><div class="checkout-offer"><small>Customer ${isCash ? 'offers' : 'presents'}</small><b>${isCash ? `₹${state.checkout.cashTendered.toFixed(2)}` : 'BANK CARD'}</b></div><button type="button" data-act="takePayment">${isCash ? 'TAKE CASH' : 'TAKE CARD'}</button><small>Accept the customer's ${isCash ? 'cash to prepare change' : 'card to activate the POS terminal'}.</small>`
-    } else if (state.checkout.stage === 'change') {
-      checkoutPanel.classList.remove('hidden')
-      const remaining = Math.max(0, state.checkout.changeDue - state.checkout.changeGiven)
-      const exact = Math.abs(remaining) < .005
-      const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
-      checkoutPanel.innerHTML = `<strong>MAKE EXACT CHANGE · ₹${state.checkout.changeDue.toFixed(2)}</strong><div class="checkout-money"><span>Cash received</span><b>₹${state.checkout.paid.toFixed(2)}</b></div><div class="change-total"><span>Selected change</span><b>₹${state.checkout.changeGiven.toFixed(2)}</b><small>${exact ? 'Exact amount ready' : `₹${remaining.toFixed(2)} left to give`}</small></div><div class="denomination-grid" aria-label="Select change denomination">${denominations.map(value => `<button type="button" data-act="addChange" data-denomination="${value}" ${value > remaining + .005 ? 'disabled' : ''}>₹${value}</button>`).join('')}</div><div class="change-actions"><button type="button" class="secondary" data-act="undoChange" ${state.checkout.changeGiven <= 0 ? 'disabled' : ''}>UNDO LAST NOTE</button><button type="button" data-act="submitPayment" data-payment-confirm="change" ${exact ? '' : 'disabled'}>CONFIRM CHANGE</button></div>`
-    } else {
-      checkoutPanel.classList.remove('hidden')
-      const keys = ['1','2','3','4','5','6','7','8','9','clear','0','.']
-      checkoutPanel.innerHTML = `<strong>POS CARD READER · EXACT TOTAL ₹${state.checkout.total.toFixed(2)}</strong><div class="pos-terminal"><small>ENTER SALE AMOUNT</small><b>₹${state.checkout.cardEntry || '0.00'}</b></div><label for="paymentAmount">Amount on terminal</label><input id="paymentAmount" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0.00" value="${escapeHTML(state.checkout.cardEntry)}" aria-label="Card payment amount"><div class="pos-keypad" aria-label="POS numeric keypad">${keys.map(key => `<button type="button" data-act="cardKey" data-key="${key}">${key === 'clear' ? 'CLR' : key}</button>`).join('')}<button type="button" data-act="cardKey" data-key="backspace" aria-label="Backspace">⌫</button></div><button type="button" data-act="submitPayment" data-payment-confirm="card">ENTER · CHARGE ₹${state.checkout.total.toFixed(2)}</button><small>Type the exact sale total, then press ENTER. The card is charged only at the total shown.</small>`
-    }
+      lastCheckoutKey = checkoutKey
+      const checkout = state.checkout
+      if (!checkout) {
+        if (state.lastApproval) {
+          checkoutPanel.classList.remove('hidden')
+          checkoutPanel.innerHTML = `<div class="approval-banner"><b>✓ APPROVED</b><span>₹${Math.round(state.lastApproval.total).toLocaleString('en-IN')} paid by ${state.lastApproval.method}</span></div>`
+        } else if (state.cashierView) {
+          checkoutPanel.classList.remove('hidden')
+          checkoutPanel.innerHTML = `<strong>💳 CASHIER VIEW</strong><p class="cashier-hint">${escapeHTML(state.prompt || 'Waiting for the first customer at the counter.')}</p><button type="button" class="big-btn" data-act="scanItem">START NEXT SALE</button><div class="checkout-footer"><button type="button" class="secondary" data-act="cashierClose">LEAVE COUNTER</button></div>`
+        } else {
+          checkoutPanel.classList.add('hidden')
+          checkoutPanel.innerHTML = ''
+        }
+      } else if (checkout.stage === 'scanning') {
+        checkoutPanel.classList.remove('hidden')
+        const last = checkout.lastItem
+        checkoutPanel.innerHTML = `<strong>💳 CASHIER VIEW · SCANNING</strong>
+          <div class="checkout-receipt"><span>Register screen</span><b>${last ? `${escapeHTML(last.name)} · ₹${last.price}` : '—'}</b><span>Running total</span><b class="checkout-total">₹${Math.round(checkout.scannedTotal)}</b><span>Scanned</span><b>${checkout.itemsScanned} / ${checkout.itemsTotal} items</b><span>Still on belt</span><b>${escapeHTML(state.order || 'All items scanned')}</b><span>Customer patience</span><b>${checkout.satisfaction}%</b></div>
+          <p class="cashier-hint">Tap or drag each item on the belt across the scanner.</p>
+          <button type="button" class="big-btn" data-act="scanItem" ${checkout.itemsScanned >= checkout.itemsTotal ? 'disabled' : ''}>SCAN NEXT ITEM</button>
+          <div class="checkout-footer"><button type="button" class="secondary" data-act="cashierClose">LEAVE COUNTER</button></div>`
+      } else if (checkout.stage === 'payment') {
+        checkoutPanel.classList.remove('hidden')
+        const isCash = checkout.method === 'cash'
+        checkoutPanel.innerHTML = `<strong>${isCash ? '💵 CASH PAYMENT' : '💳 CARD PAYMENT'} · ₹${Math.round(checkout.total)}</strong>
+          <div class="checkout-receipt"><span>Items scanned</span><b>All ${checkout.itemsTotal} items</b><span>Amount due</span><b class="checkout-total">₹${Math.round(checkout.total)}</b><span>Customer patience</span><b>${checkout.satisfaction}%</b></div>
+          <div class="checkout-offer"><small>Customer ${isCash ? 'holds cash' : 'holds a card'}</small><b>${isCash ? `₹${Math.round(checkout.cashTendered)}` : 'BANK CARD'}</b></div>
+          <p class="cashier-hint">Tap the ${isCash ? 'cash' : 'card'} in the customer’s hand, or press the button.</p>
+          <button type="button" class="big-btn" data-act="takePayment">TAKE ${isCash ? 'CASH' : 'CARD'}</button>
+          <div class="checkout-footer"><button type="button" class="secondary" data-act="cashierClose">LEAVE COUNTER</button></div>`
+      } else if (checkout.stage === 'change') {
+        checkoutPanel.classList.remove('hidden')
+        const due = Math.round(checkout.changeDue), selected = Math.round(checkout.changeGiven), remaining = Math.max(0, due - selected), exact = selected === due
+        const denominations = [500, 200, 100, 50, 20, 10, 5, 2, 1]
+        checkoutPanel.innerHTML = `<strong>💵 CASH DRAWER · CHANGE ₹${due}</strong>
+          <div class="checkout-receipt"><span>Bill total</span><b>₹${Math.round(checkout.total)}</b><span>Cash received</span><b>₹${Math.round(checkout.paid)}</b><span>Change due</span><b class="checkout-total">₹${due}</b><span>Change selected</span><b>₹${selected}</b></div>
+          <div class="change-total"><span>${exact ? 'Exact change ready' : 'Still to give'}</span><b>${exact ? '✓' : `₹${remaining}`}</b><small>Tap notes and coins to build exactly ₹${due}. Only the exact amount is accepted.</small></div>
+          <div class="denomination-grid" aria-label="Cash drawer">${denominations.map(value => `<button type="button" class="${value >= 10 ? 'denom-note' : 'denom-coin'}" data-act="addChange" data-denomination="${value}" ${value > remaining ? 'disabled' : ''}>₹${value}<small>${value >= 10 ? 'note' : 'coin'}</small></button>`).join('')}</div>
+          <div class="change-actions"><button type="button" class="secondary" data-act="undoChange" ${selected <= 0 ? 'disabled' : ''}>UNDO</button><button type="button" class="big-btn" data-act="submitPayment" data-payment-confirm="change" ${exact ? '' : 'disabled'}>GIVE</button></div>`
+      } else {
+        checkoutPanel.classList.remove('hidden')
+        const keys = ['1','2','3','4','5','6','7','8','9','clear','0','backspace']
+        checkoutPanel.innerHTML = `<strong>💳 CARD MACHINE · BILL ₹${Math.round(checkout.total)}</strong>
+          <div class="pos-terminal ${checkout.paymentError ? 'has-error' : ''}"><small>${checkout.paymentApproved ? 'PAYMENT' : checkout.paymentError ? 'ERROR' : 'ENTER BILL AMOUNT'}</small><b>₹${escapeHTML(checkout.cardEntry || '0')}</b>${checkout.paymentError ? `<em class="payment-error">${escapeHTML(checkout.paymentError)}</em>` : ''}${checkout.paymentApproved ? '<em class="payment-approved">✓ APPROVED</em>' : ''}</div>
+          <div class="pos-keypad" aria-label="Card machine keypad">${keys.map(key => `<button type="button" data-act="cardKey" data-key="${key}" ${key === 'clear' ? 'class="wide-key"' : key === 'backspace' ? 'aria-label="Backspace"' : ''}>${key === 'clear' ? 'CLR' : key === 'backspace' ? '⌫' : key}</button>`).join('')}<button type="button" class="ok-key big-btn" data-act="submitPayment" data-payment-confirm="card">OK</button></div>
+          <p class="cashier-hint">Type the bill amount in whole rupees, then press OK.</p>
+          <div class="checkout-footer"><button type="button" class="secondary" data-act="cashierClose">LEAVE COUNTER</button></div>`
+      }
     }
     const checkoutVisible = !checkoutPanel.classList.contains('hidden')
-    root.querySelector<HTMLElement>('.controls')!.classList.toggle('checkout-active', checkoutVisible)
-    if (checkoutVisible !== checkoutWasVisible) {
-      checkoutWasVisible = checkoutVisible
-      if (checkoutVisible) input.unlockPointer()
+    const controlsLocked = checkoutVisible || state.cashierView
+    root.classList.toggle('cashier-mode', state.cashierView)
+    root.querySelector<HTMLElement>('.controls')!.classList.toggle('checkout-active', controlsLocked)
+    if (controlsLocked !== checkoutWasVisible) {
+      checkoutWasVisible = controlsLocked
+      if (controlsLocked) input.unlockPointer()
       else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
     }
     const inventoryKey = JSON.stringify([state.stock.map(product => [product.id, product.qty, product.price, product.tier]), state.deliveries, state.dropped, state.carrying])
@@ -305,6 +334,10 @@ async function boot(): Promise<void> {
     input.lockPointer()
   }
 
+  const pointerCoords = (event: PointerEvent) => { const rect = canvas.getBoundingClientRect(); return { x: ((event.clientX - rect.left) / rect.width) * 2 - 1, y: -(((event.clientY - rect.top) / rect.height) * 2 - 1) } }
+  canvas.addEventListener('pointerdown', event => { const point = pointerCoords(event); game?.pointerDown(point.x, point.y) })
+  canvas.addEventListener('pointermove', event => { if (event.buttons === 0 && event.pointerType !== 'touch') return; const point = pointerCoords(event); game?.pointerMove(point.x, point.y) })
+  canvas.addEventListener('pointerup', event => { const point = pointerCoords(event); game?.pointerUp(point.x, point.y) })
   root.addEventListener('click', event => {
     const tab = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-computer-tab]')
     if (tab) { for (const button of root.querySelectorAll('[data-computer-tab]')) button.classList.toggle('is-active', button === tab); for (const panel of root.querySelectorAll<HTMLElement>('[data-tab-panel]')) panel.classList.toggle('hidden', panel.dataset.tabPanel !== tab.dataset.computerTab); return }
@@ -334,6 +367,8 @@ async function boot(): Promise<void> {
       case 'buyFixture': game?.buyFixture(button.dataset.id ?? ''); break
       case 'buyDecoration': game?.buyDecoration(button.dataset.id ?? ''); break
       case 'hire': game?.hire(); break
+      case 'unlockFirstFloor': game?.unlockFirstFloor(); break
+      case 'cashierClose': game?.closeCashierView(); break
       case 'expand': game?.expand(); break
       case 'title': input.unlockPointer(); openTitle(); break
       case 'settings': root.querySelector('.settings')!.classList.remove('hidden'); break
@@ -343,18 +378,17 @@ async function boot(): Promise<void> {
       case 'addChange': game?.addChangeDenomination(Number(button.dataset.denomination)); break
       case 'undoChange': game?.undoChangeDenomination(); break
       case 'cardKey': {
-        const field = root.querySelector<HTMLInputElement>('#paymentAmount')
-        if (!field) break
         const key = button.dataset.key ?? ''
-        field.value = key === 'clear' ? '' : key === 'backspace' ? field.value.slice(0, -1) : normalizePaymentInput(field.value + key)
-        game?.setCardEntry(field.value)
+        const current = snap?.checkout?.cardEntry ?? ''
+        const next = key === 'clear' ? '' : key === 'backspace' ? current.slice(0, -1) : `${current}${key}`.replace(/[^0-9]/g, '').slice(0, 7)
+        game?.setCardEntry(next)
         break
       }
       case 'submitPayment': {
         if (button.dataset.paymentConfirm === 'change') { game?.submitPayment(undefined); break }
-        const field = root.querySelector<HTMLInputElement>('#paymentAmount')
-        const amount = field ? parsePaymentAmount(field.value) : null
-        if (amount === null) { toast('Enter the exact amount shown on the POS terminal.'); field?.focus(); break }
+        const entry = snap?.checkout?.cardEntry ?? ''
+        const amount = entry ? Number(entry) : null
+        if (amount === null || !Number.isFinite(amount)) { toast('Type the bill amount on the card machine, then press OK.'); break }
         game?.submitPayment(amount)
         break
       }

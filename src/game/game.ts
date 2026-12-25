@@ -3,6 +3,8 @@ import { createShopperProfile, scoreProductForShopper, shopperItemCount, type Sh
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { ITEMS_PER_CARTON, MAX_ORDER_CARTONS, productCatalog } from './catalog'
 import { CityLife } from './city'
+import { buildShopperModel } from './shopper-look'
+import { FIRST_FLOOR, buildFirstFloor, buildStairs } from './first-floor'
 import type { Audio } from '../engine/audio'
 import type { Input } from '../engine/input'
 import type { Renderer } from '../engine/renderer'
@@ -22,7 +24,7 @@ export const NEED_RATES = { hunger: 100 / 1320, thirst: 100 / 1050, energy: 100 
 export function isNightAt(dayElapsed: number): boolean { const t = ((dayElapsed % DAY_NIGHT.cycleSeconds) + DAY_NIGHT.cycleSeconds) % DAY_NIGHT.cycleSeconds; return t >= DAY_NIGHT.daySeconds }
 export function clockAt(dayElapsed: number): string { const t = ((dayElapsed % DAY_NIGHT.cycleSeconds) + DAY_NIGHT.cycleSeconds) % DAY_NIGHT.cycleSeconds; const minutes = (6 * 60 + Math.floor(t / DAY_NIGHT.cycleSeconds * 1440)) % 1440; return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}` }
 export type DayReport = { day:number; sales:number; costs:number; profit:number; lostShoppers:number }
-export type Snapshot = { day:number; isNight:boolean; clock:string; electricityDebt:number; waste:number; shopOpen: boolean; fridgeNearby: boolean; fridgeOpen: boolean; cash: number; revenue: number; served: number; customers: number; staff: number; cashierSeconds: number; entranceDoorOpen: boolean; level: number; camera: string; stock: StockItem[]; order: string; prompt: string; checkout: { method: 'cash'|'card'; stage: 'scanning'|'payment'|'change'|'card-reader'; total: number; paid: number; cashTendered: number; changeDue: number; changeGiven: number; cardEntry: string; itemsScanned:number; itemsTotal:number } | null; computerOpen: boolean; deliveries: { id: string; qty: number }[]; dropped: { id: string; qty: number }[]; carrying: { id: string; qty: number } | null; carryingCartonOpen:boolean; cartonBinNearby:boolean; carryingFixture: string | null; decorations:{id:string;name:string;cost:number;placed:number}[]; fixtures: { id: string; name: string; cost: number; placed: number }[]; shortage: { id: string; name: string } | null; inHouse: boolean; needs: { hunger: number; thirst: number; energy: number; hygiene: number }; dayReport: DayReport | null }
+export type Snapshot = { day:number; isNight:boolean; clock:string; electricityDebt:number; waste:number; shopOpen: boolean; fridgeNearby: boolean; fridgeOpen: boolean; cash: number; revenue: number; served: number; customers: number; staff: number; cashierSeconds: number; entranceDoorOpen: boolean; level: number; camera: string; stock: StockItem[]; order: string; prompt: string; checkout: { method: 'cash'|'card'; stage: 'scanning'|'payment'|'change'|'card-reader'; total: number; scannedTotal: number; paid: number; cashTendered: number; changeDue: number; changeGiven: number; cardEntry: string; itemsScanned:number; itemsTotal:number; lastItem: { name:string; price:number } | null; remaining: number; paymentApproved: boolean; paymentError: string; satisfaction: number; changeNotes: number[] } | null; xp: number; cashierView: boolean; firstFloorUnlocked: boolean; upstairs: boolean; lastApproval: { method:'cash'|'card'; total:number; approved:boolean } | null; computerOpen: boolean; deliveries: { id: string; qty: number }[]; dropped: { id: string; qty: number }[]; carrying: { id: string; qty: number } | null; carryingCartonOpen:boolean; cartonBinNearby:boolean; carryingFixture: string | null; decorations:{id:string;name:string;cost:number;placed:number}[]; fixtures: { id: string; name: string; cost: number; placed: number }[]; shortage: { id: string; name: string } | null; inHouse: boolean; needs: { hunger: number; thirst: number; energy: number; hygiene: number }; dayReport: DayReport | null }
 type DeliveryPackage = { id: string; qty: number; mesh: THREE.Group }
 type FixtureId = 'shelf' | 'fridge' | 'produce' | 'hatstand'
 type DecorId = 'potted-palm' | 'hanging-ferns' | 'flower-vase' | 'welcome-rug' | 'checkout-runner-rug' | 'floor-lamp' | 'pendant-light' | 'fairy-lights' | 'wall-clock' | 'framed-art' | 'offer-poster' | 'chalkboard-menu' | 'wooden-bench' | 'round-plant-stand' | 'hanging-bunting' | 'window-decals' | 'mini-fountain' | 'aquarium-table' | 'mascot-statue' | 'festival-marigold-garland' | 'led-cove-strip' | 'festival-string-lights' | 'warm-fairy-curtain' | 'paper-lantern-string' | 'neon-open-sign' | 'track-spotlights' | 'arc-floor-lamp' | 'glowing-wall-sign' | 'cluster-pendant-lamps' | 'crystal-chandelier' | 'wall-sconce-light' | 'twin-wall-sconce' | 'triple-wall-sconce' | 'wall-floodlight' | 'mega-wall-floodlight'
@@ -34,7 +36,7 @@ type DisplayedProduct = { id: string; mesh: THREE.Group }
 type PlacedFixture = { id: FixtureId; name: string; mesh: THREE.Group; x: number; z: number; yaw: number; displayCount: number; displayedProducts: DisplayedProduct[]; house?: boolean }
 type FixturePreview = { id:FixtureId; mesh:THREE.Group; x:number; z:number; yaw:number; rotation:number; valid:boolean; displayCount:number; displayedProducts:DisplayedProduct[]; origin?:{kind:'placed'|'dropped';x:number;z:number;yaw:number} }
 type ShoppingStop = { id: string; fixture: PlacedFixture }
-type Shopper = { aiOrder: number; root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'|'card-reader'; paymentMethod?: 'cash'|'card'; paymentTotal?: number; amountPaid?: number; cashTendered?: number; changeGiven?: number; changeNotes?: number[]; cardEntry?: string; checkoutSettled?: boolean; paymentProp?:THREE.Group; checkoutToken?:THREE.Group; changeProps?:THREE.Group[]; queueSlot: number; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; repathCooldown: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
+type Shopper = { aiOrder: number; root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'|'upstairs'; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; beltProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; satisfaction: number; paymentApproved?: boolean; paymentError?: string; upstairsTimer?: number; upstairsGoal?: THREE.Vector3; visitedUpstairs?: boolean; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'|'card-reader'; paymentMethod?: 'cash'|'card'; paymentTotal?: number; amountPaid?: number; cashTendered?: number; changeGiven?: number; changeNotes?: number[]; cardEntry?: string; checkoutSettled?: boolean; paymentProp?:THREE.Group; checkoutToken?:THREE.Group; changeProps?:THREE.Group[]; queueSlot: number; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; repathCooldown: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
 type ScanAnimation = { mesh: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number }
 type StockAnimation = { mesh:THREE.Group; from:THREE.Vector3; to:THREE.Vector3; elapsed:number; duration:number; scale:number }
 type CheckoutTransfer = { mesh:THREE.Group; from:THREE.Vector3; to:THREE.Vector3; elapsed:number; duration:number; onComplete?:()=>void }
@@ -86,7 +88,7 @@ export class Game {
  private readonly basePrices=new Map(products.map(p=>[p.id,p.price])); private readonly priceTiers=new Map<string,PricingTier>(products.map(p=>[p.id,'maintain']))
  private model?:THREE.Group; private avatarMixer?:THREE.AnimationMixer; private idleAction?:THREE.AnimationAction; private walkAction?:THREE.AnimationAction; private activeAction?:THREE.AnimationAction; private modelBaseY=0; private shopBoardTexture?:THREE.CanvasTexture; private shopBoardContext?:CanvasRenderingContext2D; private entranceDoors:THREE.Group[]=[]; private entranceDoorOpen=0; private obstacles:{x:number;z:number;w:number;d:number}[]=[]
  private readonly playerMesh=new THREE.Group(); private readonly firstPersonCarryRig=new THREE.Group(); private nextShopperOrder=1; private snapshotCache=''; private day=1; private daySales=0; private dayCosts=0; private dayLostShoppers=0; private dayReport?:DayReport; private dayElapsed:number=DAY_NIGHT.daySeconds; private electricityDebt=0; private readonly dayLength=DAY_NIGHT.cycleSeconds; private inHouse=false; private needs={hunger:100,thirst:100,energy:100,hygiene:100}; private needWarned={hunger:false,thirst:false,energy:false,hygiene:false}; private wasteMeshes:THREE.Group[]=[]; private wasteGeneration=0; private thiefCooldown=300; private thief?:{root:THREE.Group;target:THREE.Vector3;path:THREE.Vector3[];pathIndex:number;elapsed:number;repath:number;targetFixture:PlacedFixture;stolen:{id:string;fixture:PlacedFixture;mesh:THREE.Group}[];exiting:boolean}; private computerOpen=false; private deliveries:DeliveryPackage[]=[]; private droppedPackages:DeliveryPackage[]=[]; private thrownPackages:{mesh:THREE.Group;velocity:THREE.Vector3;age:number}[]=[]; private thrownFixtures:{id:FixtureId;mesh:THREE.Group;velocity:THREE.Vector3;age:number;displayCount:number;displayedProducts:DisplayedProduct[]}[]=[]; private droppedFixtures:{id:FixtureId;mesh:THREE.Group;x:number;z:number;yaw:number;displayCount:number;displayedProducts:DisplayedProduct[]}[]=[]; private carrying?:DeliveryPackage; private carryMesh?:THREE.Group; private carryHands?:THREE.Group; private carryingFixture?:FixtureId; private placedDecor:PlacedDecor[]=[]; private carryingDecoration?:DecorId; private previewDecoration?:DecorationPreview; private decorationPreviewMarker?:THREE.Group; private previewFixture?:FixturePreview; private fixturePreviewMarker?:THREE.Group; private fixtures:PlacedFixture[]=[]
- private hemiLight!:THREE.HemisphereLight; private sunLight!:THREE.DirectionalLight; private readonly skyColor=new THREE.Color('#d6e6e7'); private readonly daySky=new THREE.Color('#d6e6e7'); private readonly nightSky=new THREE.Color('#02040b'); private readonly dayHemi=new THREE.Color('#f4fbff'); private readonly nightHemi=new THREE.Color('#0e1730'); private readonly dayGround=new THREE.Color('#87715a'); private readonly nightGround=new THREE.Color('#040509'); private readonly daySun=new THREE.Color('#fff1d2'); private readonly nightSun=new THREE.Color('#1b2742'); private nightFactor=0; private lastNightApplied=-1; private lastNightPhase=false; private roadLampLights:THREE.PointLight[]=[]; private roadLampGlass?:THREE.MeshStandardMaterial; private roadLampHalo?:THREE.MeshBasicMaterial; private ceilingLights:THREE.PointLight[]=[]; private ceilingLampMaterial?:THREE.MeshStandardMaterial; private switchboardLamp?:THREE.MeshStandardMaterial; private ceilingLightsOn=true; private ceilingLightLevel=1; private houseGroup=new THREE.Group(); private houseFixtures:PlacedFixture[]=[]; private houseObstacles:{x:number;z:number;w:number;d:number}[]=[]; private houseLights:THREE.PointLight[]=[]; private city?:CityLife;
+ private hemiLight!:THREE.HemisphereLight; private sunLight!:THREE.DirectionalLight; private readonly skyColor=new THREE.Color('#d6e6e7'); private readonly daySky=new THREE.Color('#d6e6e7'); private readonly nightSky=new THREE.Color('#02040b'); private readonly dayHemi=new THREE.Color('#f4fbff'); private readonly nightHemi=new THREE.Color('#0e1730'); private readonly dayGround=new THREE.Color('#87715a'); private readonly nightGround=new THREE.Color('#040509'); private readonly daySun=new THREE.Color('#fff1d2'); private readonly nightSun=new THREE.Color('#1b2742'); private nightFactor=0; private lastNightApplied=-1; private lastNightPhase=false; private roadLampLights:THREE.PointLight[]=[]; private roadLampGlass?:THREE.MeshStandardMaterial; private roadLampHalo?:THREE.MeshBasicMaterial; private ceilingLights:THREE.PointLight[]=[]; private ceilingLampMaterial?:THREE.MeshStandardMaterial; private switchboardLamp?:THREE.MeshStandardMaterial; private ceilingLightsOn=true; private ceilingLightLevel=1; private houseGroup=new THREE.Group(); private houseFixtures:PlacedFixture[]=[]; private houseObstacles:{x:number;z:number;w:number;d:number}[]=[]; private houseLights:THREE.PointLight[]=[]; private city?:CityLife; private xp=0; private cashierView=false; private cashierLane:number|null=null; private firstFloorUnlocked=false; private upstairs=false; private firstFloor?:THREE.Group; private upstairsObstacles:{x:number;z:number;w:number;d:number}[]=[]; private readonly counterMeshes:THREE.Mesh[]=[]; private readonly registerState=new Map<number,{ctx:CanvasRenderingContext2D;texture:THREE.CanvasTexture;line:string;sub:string;amount:number;price:number;lastName:string;lastPrice:number}>(); private readonly terminalState=new Map<number,{ctx:CanvasRenderingContext2D;texture:THREE.CanvasTexture}>(); private readonly bagStations=new Map<number,THREE.Group>(); private readonly drawerOpen=new Map<number,number>(); private readonly raycaster=new THREE.Raycaster(); private readonly pointerPlane=new THREE.Plane(new THREE.Vector3(0,1,0),-1.28); private drag?:{mesh:THREE.Group;shopper:Shopper;lane:number}; private pendingPayment?:Shopper; private pointerStart={x:0,y:0}; private pointerMoved=false; private lastApproval?:{method:'cash'|'card';total:number;approved:boolean;until:number}; private stairsGroup?:THREE.Group
  constructor(private renderer:Renderer,private input:Input,private audio:Audio,private onUpdate:(s:Snapshot)=>void,private toast:(s:string)=>void){
   this.scene.background=this.skyColor; this.scene.fog=new THREE.Fog(this.skyColor,34,76)
   this.hemiLight=new THREE.HemisphereLight('#f4fbff','#87715a',1.35); this.scene.add(this.hemiLight)
@@ -143,6 +145,7 @@ export class Game {
  expand():void{if(this.level>=3){this.toast('The store is fully expanded');return}const cost=this.level===1?1200:2400;if(this.cash<cost){this.toast(`Expansion needs ₹${cost}`);return}this.cash-=cost;this.dayCosts+=cost;this.level++;this.toast(`Store expanded to level ${this.level}! More shoppers will visit. Buy and place the aisles you want.`);this.publish()}
  step(dt:number):void{const move=this.input.move,look=this.input.takeLook();this.yaw-=look.x;this.pitch=clamp(this.pitch+look.y,-.85,1.05);this.updateCashier(dt);if(this.mode==='playing'){this.dayElapsed+=dt;if(this.dayElapsed>=this.dayLength){this.dayElapsed-=this.dayLength;this.advanceDay()}this.updateNeeds(dt);this.autosaveElapsed+=dt;if(this.autosaveElapsed>=2){this.autosaveElapsed%=2;this.persistGameState()}this.shortageElapsed+=dt*60;if(this.shortageElapsed>=5*60*60)this.announceShortage()}if(this.mode!=='playing'||this.computerOpen){this.input.consume('interact');this.input.consume('camera');this.input.consume('throw');this.input.consume('rotate');this.input.consume('fridge');return}
   if(this.input.consume('camera'))this.setCamera()
+  if(this.cashierView&&(Math.abs(move.x)>.1||Math.abs(move.y)>.1))this.closeCashierView()
   if(this.input.consume('shop'))this.toggleShop()
   const forward=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw)),right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));const desiredVelocity=forward.multiplyScalar(move.y).add(right.multiplyScalar(move.x));if(desiredVelocity.lengthSq()>1)desiredVelocity.normalize();desiredVelocity.multiplyScalar((this.input.held('sprint')?6.2:4.2)*(this.needs.energy<15?.82:1));const accel=desiredVelocity.lengthSq()>.001?12:18;this.moveVelocity.lerp(desiredVelocity,1-Math.exp(-accel*dt));const delta=this.moveVelocity.clone().multiplyScalar(dt);this.movePlayer(delta);const travelX=this.moveVelocity.x,travelZ=this.moveVelocity.z;if(Math.hypot(travelX,travelZ)>.16){const heading=headingFromVelocity(travelX,travelZ,this.avatarYaw),difference=Math.atan2(Math.sin(heading-this.avatarYaw),Math.cos(heading-this.avatarYaw));this.avatarYaw+=difference*(1-Math.exp(-12*dt))}
   if(this.input.consume('interact'))this.interact()
@@ -159,6 +162,7 @@ export class Game {
   this.updateScanAnimations(dt)
   this.updateStockAnimations(dt)
   this.updateCheckoutTransfers(dt)
+  this.updateCheckoutVisuals()
   this.updateCartonFlaps(dt)
   this.updateCartonBinHighlight()
   this.updateFridgeDoors(dt)
@@ -170,7 +174,12 @@ export class Game {
   this.updateFixturePreview()
   this.updateDecorationPreview()
   this.updateThrownPackages(dt)
-  if(this.cameraMode==='first'){
+  if(this.cashierView&&this.cashierLane!==null){
+   const lane=this.cashierLane,eye=new THREE.Vector3(lane,2.95,4.05),look=new THREE.Vector3(lane+.12,1.18,7.2)
+   this.applyCameraPose(eye,look,dt)
+   this.playerMesh.visible=false
+   if(this.model)this.model.visible=false
+  }else if(this.cameraMode==='first'){
    const eye=new THREE.Vector3(this.player.x,this.player.y+1.62,this.player.z)
    const lookDirection=new THREE.Vector3(forward.x*Math.cos(this.pitch),Math.sin(this.pitch),forward.z*Math.cos(this.pitch))
    this.applyCameraPose(eye,eye.clone().addScaledVector(lookDirection,5),dt)
@@ -180,6 +189,7 @@ export class Game {
    const house=this.inHouse,target=new THREE.Vector3(this.player.x+forward.x*1.2,(house?1.2:1.35)+this.pitch*3.6,this.player.z+forward.z*1.2)
    const dist=house?2.4:4.4,desired=new THREE.Vector3(this.player.x-forward.x*dist,house?2.4:3.3,this.player.z-forward.z*dist)
    if(house){desired.x=clamp(desired.x,-5.4,5.4);desired.y=clamp(desired.y,1.4,3.32);if(this.player.z<64){desired.z=clamp(desired.z,58.7,63.78);desired.x=clamp(desired.x,this.player.x>0?.35:-5.4,this.player.x>0?5.4:-.35)}else desired.z=clamp(desired.z,64.22,69.2)}
+   if(this.upstairs){desired.x=clamp(desired.x,FIRST_FLOOR.minX,FIRST_FLOOR.maxX);desired.z=clamp(desired.z,FIRST_FLOOR.minZ,FIRST_FLOOR.maxZ);desired.y=clamp(desired.y,1.6,3.2)}
    this.applyCameraPose(desired,target,dt)
    this.playerMesh.visible=!this.model
    this.playerMesh.position.set(this.player.x,.02,this.player.z)
@@ -211,16 +221,24 @@ export class Game {
   this.camera.lookAt(this.cameraAim)
  }
 
- private movePlayer(d:THREE.Vector3):void{if(this.inHouse){for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis],nx=axis==='x'?v:this.player.x,nz=axis==='z'?v:this.player.z,inside=Math.abs(nx)<=HOUSE_ROOM.maxX&&nz>=HOUSE_ROOM.minZ&&nz<=HOUSE_ROOM.maxZ,blocked=this.houseObstacles.some(o=>Math.abs(nx-o.x)<o.w/2+.35&&Math.abs(nz-o.z)<o.d/2+.35);if(inside&&!blocked)this.player[axis]=v;else this.moveVelocity[axis]=0}return}for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis];if((axis==='x'?Math.abs(v)<14.1:v>-13.6&&v<52.5)&&!this.obstacles.some(o=>Math.abs((axis==='x'?v:this.player.x)-o.x)<o.w/2+.35&&Math.abs((axis==='z'?v:this.player.z)-o.z)<o.d/2+.35))this.player[axis]=v;else this.moveVelocity[axis]=0}}
+ private movePlayer(d:THREE.Vector3):void{
+  if(this.inHouse||this.upstairs){
+   const upper=this.upstairs,bounds=upper?{minX:FIRST_FLOOR.minX,maxX:FIRST_FLOOR.maxX,minZ:FIRST_FLOOR.minZ,maxZ:FIRST_FLOOR.maxZ}:{minX:HOUSE_ROOM.minX,maxX:HOUSE_ROOM.maxX,minZ:HOUSE_ROOM.minZ,maxZ:HOUSE_ROOM.maxZ},obstacles=upper?this.upstairsObstacles:this.houseObstacles
+   for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis],nx=axis==='x'?v:this.player.x,nz=axis==='z'?v:this.player.z,inside=nx>=bounds.minX&&nx<=bounds.maxX&&nz>=bounds.minZ&&nz<=bounds.maxZ,blocked=obstacles.some(o=>Math.abs(nx-o.x)<o.w/2+.35&&Math.abs(nz-o.z)<o.d/2+.35);if(inside&&!blocked)this.player[axis]=v;else this.moveVelocity[axis]=0}return
+  }
+  for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis];if((axis==='x'?Math.abs(v)<14.1:v>-13.6&&v<52.5)&&!this.obstacles.some(o=>Math.abs((axis==='x'?v:this.player.x)-o.x)<o.w/2+.35&&Math.abs((axis==='z'?v:this.player.z)-o.z)<o.d/2+.35))this.player[axis]=v;else this.moveVelocity[axis]=0}
+ }
  private interact():void{
   if(this.thief&&this.player.distanceTo(this.thief.root.position)<2.6){this.stopThief();return}
   if(this.cleanNearbyWaste())return
+  if(this.upstairs){this.interactUpstairs();return}
+  if(Math.hypot(this.player.x-FIRST_FLOOR.groundStair.x-.5,this.player.z-FIRST_FLOOR.groundStair.z)<1.9){this.useStairs();return}
   if(this.inHouse){this.interactHouse();return}
   if(this.carrying?.qty===0){if(Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2){this.disposeEmptyCarton();return}this.toast('Carry the empty, open carton to the green recycling zone outside the entrance.');return}
   if(Math.hypot(this.player.x-HOUSE_DOOR.x,this.player.z-HOUSE_DOOR.z)<2.0){this.enterHouse();return}
   if(Math.hypot(this.player.x-13.1,this.player.z-12.3)<1.05){this.toggleShop();return}
   const nearCheckout=Math.abs(this.player.z-7.1)<2&&Math.abs(this.player.x)<6.7
-  if(nearCheckout&&!this.carrying&&!this.carryingFixture&&!this.carryingDecoration){const customer=this.checkoutCustomer(this.nearestRegisterLane());if(customer){if(!customer.checkoutStage)this.beginCheckout(customer);else if(customer.checkoutStage==='scanning')this.scan(customer);else if(customer.checkoutStage==='payment')this.takeCustomerPayment();else if(customer.checkoutStage==='change')this.toast(`Return exact change of ₹${((customer.amountPaid??0)-(customer.paymentTotal??0)).toFixed(2)} using the register buttons.`);else this.toast(`Enter ₹${(customer.paymentTotal??0).toFixed(2)} on the POS keypad.`);return}}
+  if(nearCheckout&&!this.carrying&&!this.carryingFixture&&!this.carryingDecoration){const customer=this.checkoutCustomer(this.nearestRegisterLane());if(customer){if(!customer.checkoutStage)this.beginCheckout(customer);else if(customer.checkoutStage==='scanning')this.scan(customer);else if(customer.checkoutStage==='payment')this.takeCustomerPayment();else if(customer.checkoutStage==='change')this.toast(`Return exact change of ₹${Math.max(0,Math.round((customer.amountPaid??0)-(customer.paymentTotal??0)))} using the drawer.`);else this.toast(`Enter ₹${customer.paymentTotal??0} on the card machine and press OK.`);return}else{this.openCashierView(this.nearestRegisterLane(),true);return}}
   if(this.carryingDecoration){this.placeDecoration();return}
   if(this.carryingFixture){this.placeFixture();return}
   if(this.carrying){this.placeCarriedProduct();return}
@@ -260,6 +278,8 @@ export class Game {
    if(shelf&&Math.hypot(p.x-shelf.x,p.z-shelf.z)<2.2)return'Press SCAN / USE to eat from the house shelf'
    return'Your house · kitchen at the front · bedroom left · washroom right'
   }
+  if(this.upstairs)return Math.hypot(this.player.x-FIRST_FLOOR.topStair.x,this.player.z-FIRST_FLOOR.topStair.z)<2.4?'Press SCAN / USE to go down the stairs':'First floor showroom · home & lifestyle displays'
+  if(Math.hypot(this.player.x-FIRST_FLOOR.groundStair.x-.5,this.player.z-FIRST_FLOOR.groundStair.z)<1.9)return this.firstFloorUnlocked?'Press SCAN / USE to go up to the first floor':'First floor locked · needs 100 XP and ₹5,000 — press SCAN / USE to unlock'
   if(Math.hypot(this.player.x-HOUSE_DOOR.x,this.player.z-HOUSE_DOOR.z)<2.0)return'Press SCAN / USE to enter your house'
   if(this.thief&&this.player.distanceTo(this.thief.root.position)<2.6)return'Press SCAN / USE to alert security and recover stolen products'
   if(this.carrying?.qty===0)return Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2?'Press SCAN / USE to recycle the empty carton':'Carry the empty, open carton to the green recycling zone outside'
@@ -275,7 +295,7 @@ export class Game {
   if(Math.hypot(this.player.x-4.1,this.player.z-17.9)<2.7)return this.deliveries.length?`Outside pallet: collect ${products.find(p=>p.id===this.deliveries[0].id)!.name} ×${this.deliveries[0].qty}`:'Outside pallet: no parcels. Order stock at the supplier computer.'
   const dropped=this.droppedPackages.find(d=>Math.hypot(this.player.x-d.mesh.position.x,this.player.z-d.mesh.position.z)<2.2);if(dropped)return dropped.qty===0?'Press SCAN / USE to pick up the empty carton':'Press SCAN / USE to pick up the dropped product carton'
   const droppedFixture=this.droppedFixtures.find(f=>Math.hypot(this.player.x-f.x,this.player.z-f.z)<2.2);if(droppedFixture)return`Press SCAN / USE to recover the dropped ${fixtureCatalog.find(item=>item.id===droppedFixture.id)!.name}`
-  if(nearCheckout){const waiting=this.checkoutCustomer(this.nearestRegisterLane());if(waiting){if(!waiting.checkoutStage)return'Press SCAN / USE to start this register transaction';if(waiting.checkoutStage==='scanning')return`Register active · scan item ${waiting.scanned+1} of ${waiting.items.length}`;if(waiting.checkoutStage==='payment')return`Customer offers ${waiting.paymentMethod?.toUpperCase()} · ₹${waiting.paymentTotal}`;if(waiting.checkoutStage==='change')return`Cash register · return exact change ₹${((waiting.amountPaid??0)-(waiting.paymentTotal??0)).toFixed(2)}`;return`POS terminal · enter exact total ₹${waiting.paymentTotal}`}}
+  if(nearCheckout){const waiting=this.checkoutCustomer(this.nearestRegisterLane());if(!this.cashierView)return waiting?'Press SCAN / USE or tap the counter to open the cashier view':'Tap the checkout counter to open the cashier view';if(waiting){if(!waiting.checkoutStage)return'Cashier view · press SCAN / USE to start this sale';if(waiting.checkoutStage==='scanning')return`Cashier view · drag or tap item ${waiting.scanned+1} of ${waiting.items.length} over the scanner`;if(waiting.checkoutStage==='payment')return`Cashier view · tap the ${waiting.paymentMethod?.toLowerCase()} in the customer’s hand`;if(waiting.checkoutStage==='change')return`Cash drawer open · give exact change ₹${Math.max(0,Math.round((waiting.amountPaid??0)-(waiting.paymentTotal??0)))}`;return`Card machine · type ₹${waiting.paymentTotal} and press OK`}return'Cashier view · waiting for the first customer'}
   if(this.nearestFridge())return'Press V or FRIDGE to open / close the doors. Press E to move the fridge.'
   if(this.nearestFixture())return'Press SCAN / USE to pick up or move this fixture'
   return''
@@ -406,21 +426,102 @@ export class Game {
  private beginCheckout(customer:Shopper):void{
   if(customer.phase!=='queue'||customer.checkoutSettled)return
   if(customer.checkoutStage){this.activeCustomer=customer;return}
-  this.activeCustomer=customer;customer.checkoutStage='scanning';customer.queueTimer=0
-  this.audio.play('checkout');this.toast('Register open. Scan each item from the customer’s basket.');this.publish()
+  this.activeCustomer=customer;customer.checkoutStage='scanning';customer.queueTimer=0;customer.paymentApproved=false;customer.paymentError=''
+  this.placeItemsOnBelt(customer);this.openCashierView(customer.lane,false)
+  this.updateRegisterScreen(customer.lane,'CHECKOUT',0,0,'Scan each item on the belt')
+  this.audio.play('checkout');this.toast('Register open. Drag or tap each item across the scanner.');this.publish()
  }
- registerAction():void{this.interact()}
+ registerAction():void{
+  if(this.cashierView&&this.cashierLane!==null){
+   const customer=this.checkoutCustomer(this.cashierLane)??this.activeCustomer
+   if(!customer){this.toast('No customer at this counter yet.');return}
+   if(!customer.checkoutStage)this.beginCheckout(customer)
+   else if(customer.checkoutStage==='scanning')this.scan(customer)
+   else if(customer.checkoutStage==='payment')this.takeCustomerPayment()
+   else if(customer.checkoutStage==='change')this.toast(`Give exact change of ₹${Math.max(0,Math.round((customer.amountPaid??0)-(customer.paymentTotal??0)))} from the drawer.`)
+   else this.toast(`Type ₹${customer.paymentTotal??0} on the card machine and press OK.`)
+   return
+  }
+  this.interact()
+ }
  private scan(c:Shopper):void{
   if(c.checkoutSettled||c.phase!=='queue')return
   if(!c.checkoutStage)c.checkoutStage='scanning'
   if(c.checkoutStage!=='scanning')return
-  if(c.scanned<c.items.length){const id=c.items[c.scanned],p=products.find(x=>x.id===id);if(!p)return;this.moveNextItemToConveyor(c);c.scanned++;this.audio.play('barcode');this.toast(`Barcode scanned · ${p.name} · ₹${p.price}`)}
-  if(c.scanned>=c.items.length){
-   c.checkoutStage='payment';c.paymentTotal=c.items.reduce((sum,id)=>sum+(products.find(p=>p.id===id)?.price??0),0)
-   c.paymentMethod=(['cash','card'] as const)[Math.floor(Math.random()*2)];c.cashTendered=Math.ceil(((c.paymentTotal??0)+.01)/50)*50;c.timer=0
-   this.createCustomerPaymentProp(c);this.audio.play('checkout');this.toast(`${c.paymentMethod.toUpperCase()} payment ready. Take the customer’s ${c.paymentMethod==='cash'?'cash':'card'} to continue.`)
-  }
+  if(c.scanned>=c.items.length)return
+  const id=c.items[c.scanned],p=products.find(x=>x.id===id);if(!p)return
+  this.completeScan(c,id,undefined)
+ }
+ private advanceScan(c:Shopper,mesh:THREE.Group):void{
+  if(c.checkoutSettled||c.phase!=='queue'||c.checkoutStage!=='scanning')return
+  const id=(mesh.userData.productId as string|undefined)??c.items[c.scanned]
+  if(!id||!products.some(p=>p.id===id))return
+  this.completeScan(c,id,mesh)
+ }
+ private completeScan(c:Shopper,productId:string,specific?:THREE.Group):void{
+  const p=products.find(x=>x.id===productId);if(!p)return
+  let item:THREE.Group|undefined
+  if(specific){const i=c.beltProducts.indexOf(specific);if(i>=0){c.beltProducts.splice(i,1);item=specific}}
+  else if(c.beltProducts.length)item=c.beltProducts.shift()
+  else{item=c.basketProducts.shift();if(item)c.basket.remove(item)}
+  if(item)this.animateItemScan(c,item,productId)
+  c.scanned++
+  this.audio.play('barcode')
+  const scannedTotal=this.scannedTotal(c)
+  this.updateRegisterScreen(c.lane,p.name,scannedTotal,p.price,`Item ₹${p.price} · Total`)
+  this.toast(`Barcode scanned · ${p.name} · ₹${p.price}`)
+  if(c.scanned>=c.items.length)this.startPayment(c)
   this.publish()
+ }
+ private scannedTotal(c:Shopper):number{
+  if(c.scannedProducts.length)return c.scannedProducts.reduce((sum,mesh)=>sum+(products.find(p=>p.id===mesh.userData.productId)?.price??0),0)
+  return c.items.slice(0,c.scanned).reduce((sum,id)=>sum+(products.find(p=>p.id===id)?.price??0),0)
+ }
+ private remainingItems(c:Shopper):string[]{
+  const remaining=[...(c.items??[])]
+  const scannedProducts=c.scannedProducts??[]
+  if(scannedProducts.length){for(const mesh of scannedProducts){const id=mesh.userData.productId as string|undefined;const index=id?remaining.indexOf(id):-1;if(index>=0)remaining.splice(index,1)}}
+  else if((c.scanned??0)>0)return remaining.slice(c.scanned)
+  return remaining
+ }
+ private startPayment(c:Shopper):void{
+  c.checkoutStage='payment';c.paymentTotal=c.items.reduce((sum,id)=>sum+(products.find(p=>p.id===id)?.price??0),0)
+  c.paymentMethod=(['cash','card'] as const)[Math.floor(Math.random()*2)];c.cashTendered=Math.ceil(((c.paymentTotal??0)+.01)/50)*50;c.timer=0;c.paymentApproved=false;c.paymentError=''
+  this.createCustomerPaymentProp(c)
+  this.updateRegisterScreen(c.lane,c.paymentMethod==='cash'?'CASH DUE':'CARD DUE',c.paymentTotal??0,0,'Tap the money in the hand')
+  this.updateTerminalScreen(c.lane,[c.paymentMethod==='cash'?'CASH':'CARD','₹'+(c.paymentTotal??0)],'#8bffad')
+  this.audio.play('checkout');this.toast(`${c.paymentMethod.toUpperCase()} payment ready. Tap the ${c.paymentMethod==='cash'?'cash':'card'} in the customer’s hand.`)
+ }
+ private placeItemsOnBelt(c:Shopper):void{
+  if(c.beltProducts.length)return
+  let index=0
+  while(c.basketProducts.length){
+   const item=c.basketProducts.shift()!;c.basket.remove(item)
+   const id=c.items[index]??c.items[c.scanned]??(item.userData.productId as string|undefined)??products[0].id
+   item.userData.productId=id;item.userData.checkoutShopper=c;c.beltProducts.push(item)
+   const column=index%4,row=Math.floor(index/4)
+   item.position.set(c.lane+(column-1)*.55,1.23,7.08+(row%2)*.2);item.scale.setScalar(.72);item.rotation.set(0,0,0);this.scene.add(item);index++
+  }
+ }
+ private animateItemScan(c:Shopper,item:THREE.Group,productId:string):void{
+  item.userData.productId=productId;item.userData.checkoutShopper=c;c.scannedProducts.push(item)
+  if(item.parent!==this.scene){item.parent?.remove(item);this.scene.add(item)}
+  const scanner=new THREE.Vector3(c.lane-.72,1.3,6.73),from=item.position.clone(),beam=this.scannerBeams.get(c.lane)
+  if(beam){beam.visible=true;beam.userData.flashUntil=this.t+.32}
+  const finish=()=>{
+   if(c.checkoutSettled)return
+   const station=this.bagStations.get(c.lane);if(!station)return
+   const to=station.position.clone();to.y=1.05;const count=Math.max(0,station.children.length-4)
+   this.checkoutTransfers.push({mesh:item,from:scanner.clone(),to,elapsed:0,duration:.3,onComplete:()=>{
+    if(c.checkoutSettled)return
+    item.parent?.remove(item);station.add(item);item.position.set(-.05+(count%2)*.08,.93+Math.floor(count/2)*.05,.16);item.rotation.set(0,0,0);item.scale.setScalar(.32)
+   }})
+  }
+  this.checkoutTransfers.push({mesh:item,from,to:scanner,elapsed:0,duration:.26,onComplete:finish})
+ }
+ private cancelCheckoutAnimations(c:Shopper):void{
+  const meshes=new Set<THREE.Group>([...c.scannedProducts,...c.beltProducts,...c.basketProducts])
+  this.checkoutTransfers=this.checkoutTransfers.filter(t=>!meshes.has(t.mesh));this.scanAnimations=this.scanAnimations.filter(a=>!meshes.has(a.mesh))
  }
  private makePaymentToken(method:'cash'|'card'):THREE.Group{
   const token=new THREE.Group()
@@ -463,49 +564,59 @@ export class Game {
   const c=this.checkoutCustomer();if(!c||c.checkoutSettled||c.checkoutStage!=='payment')return;c.queueTimer=0
   const method=c.paymentMethod??'card';if(!c.paymentProp||c.paymentProp.userData.paymentMethod!==method)this.createCustomerPaymentProp(c)
   if(c.paymentProp){const token=c.paymentProp;c.paymentProp=undefined;this.transferToRegister(token,c,method)}
-  const total=c.paymentTotal??0
+  const total=c.paymentTotal??0;this.drawerOpen.set(c.lane,1)
   if(method==='cash'){
    c.amountPaid=c.cashTendered??Math.ceil((total+.01)/50)*50;c.changeNotes=[];c.changeProps=[];c.changeGiven=0
-   const due=Math.max(0,Math.round((c.amountPaid-total)*100)/100)
-   if(due<=.005){this.settleCheckout(c);return}
-   c.checkoutStage='change';this.audio.play('cash');this.toast(`Cash accepted · ₹${c.amountPaid.toFixed(2)} received. Return exactly ₹${due.toFixed(2)} from the till.`)
-  }else{c.checkoutStage='card-reader';c.cardEntry='';this.toast('Card taken to the POS. Enter the exact checkout total on the terminal.')}
+   const due=Math.max(0,Math.round(c.amountPaid-total))
+   if(due<=.005){this.recordApproval(c,'cash');this.settleCheckout(c);return}
+   c.checkoutStage='change';this.updateRegisterScreen(c.lane,'CHANGE DUE',due,0,`Cash received ₹${c.amountPaid}`);this.updateTerminalScreen(c.lane,['CASH','₹'+c.amountPaid],'#ffd45e');this.audio.play('cash');this.toast(`Cash accepted · ₹${c.amountPaid} received. Give exactly ₹${due} change.`)
+  }else{c.checkoutStage='card-reader';c.cardEntry='';c.paymentApproved=false;c.paymentError='';this.updateRegisterScreen(c.lane,'CARD Payment',total,0,'Enter bill on card machine');this.updateTerminalScreen(c.lane,['ENTER BILL','₹—'],'#8bffad');this.toast('Card taken to the machine. Type the bill amount and press OK.')}
   this.publish()
+ }
+ private recordApproval(c:Shopper,method:'cash'|'card'):void{
+  c.paymentApproved=true;c.paymentError='';const total=c.paymentTotal??0
+  this.lastApproval={method,total,approved:true,until:this.t+2.8}
+  this.updateTerminalScreen(c.lane,['APPROVED','₹'+total],'#8bffad');this.updateRegisterScreen(c.lane,method==='cash'?'PAID · CASH':'PAID · CARD',total,0,'APPROVED · Thank you');this.audio.play('win')
  }
  addChangeDenomination(denomination:number):void{
   const c=this.checkoutCustomer();if(!c||c.checkoutStage!=='change'||![500,200,100,50,20,10,5,2,1].includes(denomination))return
-  const due=Math.max(0,Math.round(((c.amountPaid??0)-(c.paymentTotal??0))*100)/100),next=Math.round(((c.changeGiven??0)+denomination)*100)/100
-  if(next>due+.005){this.toast('That denomination would give too much change. Choose a smaller note or coin.');return}
+  const due=Math.max(0,Math.round((c.amountPaid??0)-(c.paymentTotal??0))),next=(c.changeGiven??0)+denomination
+  if(next>due){this.toast('That note or coin is too much. Choose a smaller one.');return}
   c.changeNotes??=[];c.changeProps??=[];c.changeNotes.push(denomination);c.changeGiven=next;c.queueTimer=0
   const token=this.makeDenominationToken(denomination),drawer=this.cashDrawers.get(c.lane)
   if(drawer){drawer.add(token);const i=c.changeProps.length;token.position.set((i%4)*.12-.18,.18+Math.floor(i/4)*.025,.10)}
-  c.changeProps.push(token);this.publish()
+  c.changeProps.push(token);this.updateRegisterScreen(c.lane,'CHANGE',Math.max(0,due-next),0,`Give ₹${next} of ₹${due}`);this.audio.play('cash');this.publish()
  }
  undoChangeDenomination():void{
   const c=this.checkoutCustomer();if(!c||c.checkoutStage!=='change'||!c.changeNotes?.length)return
-  c.changeNotes.pop();const token=c.changeProps?.pop();token?.parent?.remove(token);c.changeGiven=c.changeNotes.reduce((sum,value)=>sum+value,0);this.publish()
+  c.changeNotes.pop();const token=c.changeProps?.pop();token?.parent?.remove(token);c.changeGiven=c.changeNotes.reduce((sum,value)=>sum+value,0);this.updateRegisterScreen(c.lane,'CHANGE',Math.max(0,Math.round((c.amountPaid??0)-(c.paymentTotal??0))-c.changeGiven),0,`Selected ₹${c.changeGiven}`);this.publish()
  }
  setCardEntry(value:string,publish=true):void{const c=this.checkoutCustomer();if(!c||c.checkoutStage!=='card-reader')return;const filtered=value.replace(/[^0-9.]/g,'');const dot=filtered.indexOf('.');c.cardEntry=(dot<0?filtered:`${filtered.slice(0,dot)}.${filtered.slice(dot+1).replace(/\./g,'')}`).slice(0,12);if(publish)this.publish()}
  submitPayment(amount:number|undefined):void{
   const c=this.checkoutCustomer();if(!c||c.checkoutSettled||!c.checkoutStage)return
   if(c.checkoutStage==='change'){
-   const due=Math.max(0,Math.round(((c.amountPaid??0)-(c.paymentTotal??0))*100)/100)
-   if(Math.abs((c.changeGiven??0)-due)>.005){this.toast(`Select exact change: ₹${due.toFixed(2)} due, ₹${(c.changeGiven??0).toFixed(2)} selected.`);return}
+   const due=Math.max(0,Math.round((c.amountPaid??0)-(c.paymentTotal??0)))
+   if((c.changeGiven??0)!==due){this.toast(`Give the exact change: ₹${due} due, ₹${c.changeGiven??0} selected.`);return}
    for(const [index,token] of (c.changeProps??[]).entries()){token.parent?.remove(token);c.root.add(token);token.position.set(.30+index*.045,1.0,-.30);token.rotation.set(0,0,0)}
-   this.settleCheckout(c);return
+   this.recordApproval(c,'cash');this.settleCheckout(c);return
   }
   if(c.checkoutStage!=='card-reader')return
-  const total=c.paymentTotal??0;if(amount===undefined||!Number.isFinite(amount)||amount<0){this.toast('Enter a valid amount on the card terminal.');return}
-  if(Math.abs(amount-total)>.005){this.toast(`The POS requires the exact total of ₹${total.toFixed(2)}.`);return}
-  c.amountPaid=total
+  const total=c.paymentTotal??0
+  if(amount===undefined||!Number.isFinite(amount)||amount<0){c.paymentError='Enter the bill amount.';this.updateTerminalScreen(c.lane,['ERROR','Type amount'],'#ff8a7a');this.toast('Enter a valid bill amount on the card machine.');this.publish();return}
+  if(Math.abs(Math.round(amount)-Math.round(total))>0.005){c.paymentError=`Wrong amount. The bill is ₹${total}.`;this.updateTerminalScreen(c.lane,['DECLINED','₹'+Math.round(amount)],'#ff8a7a');this.audio.play('lose');this.toast(`Wrong amount. The bill is ₹${total}.`);this.publish();return}
+  c.amountPaid=total;c.paymentError=''
   if(c.checkoutToken){const token=c.checkoutToken;c.checkoutToken=undefined;token.parent?.remove(token);c.root.add(token);token.position.set(.30,1.02,-.27);token.rotation.set(-.12,0,0)}
-  this.settleCheckout(c)
+  this.recordApproval(c,'card');this.settleCheckout(c)
  }
  private settleCheckout(c:Shopper):void{
   if(c.checkoutSettled)return;c.checkoutSettled=true;const total=c.paymentTotal??0,received=c.paymentMethod==='cash'?(c.amountPaid??total):total,change=Math.max(0,received-total)
-  this.cash+=received-change;this.revenue+=total;this.daySales+=total;this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);c.checkoutStage=undefined;this.served++
+  this.cash+=received-change;this.revenue+=total;this.daySales+=total
+  const satisfaction=c.satisfaction??100,gain=10+Math.round(satisfaction/20);this.xp+=gain
+  this.drawerOpen.set(c.lane,0);this.cancelCheckoutAnimations(c)
+  this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);c.checkoutStage=undefined;this.served++
+  if(!this.lastApproval)this.lastApproval={method:c.paymentMethod??'card',total,approved:true,until:this.t+2.8}
   if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null
-  this.refreshQueuePositions();this.audio.play('win');this.persistGameState();this.toast(`Payment complete · ₹${total} added to the till · items bagged and handed over.`);this.publish()
+  this.refreshQueuePositions();this.audio.play('win');this.persistGameState();this.toast(`Payment complete · ₹${total} added · +${gain} XP · bag handed over.`);this.publish()
  }
  private addShopperBag(shopper:Shopper):void{
   let bag=shopper.root.userData.shoppingBag as THREE.Group|undefined
@@ -519,7 +630,7 @@ export class Game {
    const item=shopper.scannedProducts[index];item.parent?.remove(item);shopper.root.add(item);item.position.set(-.52+(index%2)*.12,.76+Math.floor(index/2)*.10,.17+Math.floor(index/2)*.05);item.rotation.set(0,index%2?.18:-.18,0);item.scale.setScalar(.40)
   }
  }
- private moveNextItemToConveyor(c:Shopper):void{const item=c.basketProducts.shift();if(!item)return;c.basket.remove(item);const slot=c.scannedProducts.length,column=slot%4,row=Math.floor(slot/4),end=new THREE.Vector3(c.lane+(column-1.5)*.42,1.22,7.27-row*.31);item.position.set(c.lane-.72,1.24,6.62);item.rotation.set(0,0,0);this.scene.add(item);c.scannedProducts.push(item);this.scanAnimations.push({mesh:item,from:item.position.clone(),to:end,elapsed:0,duration:.42});const beam=this.scannerBeams.get(c.lane);if(beam){beam.visible=true;beam.userData.flashUntil=this.t+.32}}
+ private moveNextItemToConveyor(c:Shopper):void{const item=c.beltProducts.shift()??c.basketProducts.shift();if(!item)return;c.basket.remove(item);const id=(item.userData.productId as string|undefined)??c.items[c.scanned]??products[0].id;this.animateItemScan(c,item,id)}
  private updateScanAnimations(dt:number):void{for(const animation of [...this.scanAnimations]){animation.elapsed+=dt;const progress=THREE.MathUtils.smootherstep(Math.min(1,animation.elapsed/animation.duration),0,1);animation.mesh.position.lerpVectors(animation.from,animation.to,progress);if(progress>=1)this.scanAnimations=this.scanAnimations.filter(item=>item!==animation)}for(const beam of this.scannerBeams.values()){const active=Number(beam.userData.flashUntil??0)>this.t;beam.visible=active;const material=beam.material as THREE.MeshStandardMaterial;material.emissiveIntensity=active?2.8:.15}}
  private updateStockAnimations(dt:number):void{for(const animation of [...this.stockAnimations]){animation.elapsed+=dt;if(animation.elapsed<0)continue;const t=THREE.MathUtils.smootherstep(Math.min(1,animation.elapsed/animation.duration),0,1);animation.mesh.position.lerpVectors(animation.from,animation.to,t);animation.mesh.scale.setScalar(animation.scale*(.08+.92*t));if(t>=1)this.stockAnimations=this.stockAnimations.filter(item=>item!==animation)}}
  private updateCartonFlaps(dt:number):void{const parcels=[...this.deliveries,...this.droppedPackages,...this.thrownPackages.map(item=>({mesh:item.mesh})),...(this.carrying?[this.carrying]:[])],seen=new Set<THREE.Group>();for(const parcel of parcels){if(seen.has(parcel.mesh))continue;seen.add(parcel.mesh);const flaps=parcel.mesh.userData.cartonFlaps as THREE.Group[]|undefined;if(!flaps)continue;const open=!!parcel.mesh.userData.cartonOpened,k=1-Math.exp(-11*dt),targets=open?[-1.2,1.2]:[0,0];flaps.forEach((flap,index)=>{flap.rotation.x+=(targets[index]-flap.rotation.x)*k})}}
@@ -672,7 +783,8 @@ export class Game {
   })
   shopper.basketProducts=[];shopper.scannedProducts=[];shopper.items=[];shopper.scanned=0
  }
- private finishShoppingTrip(shopper:Shopper):void{this.releaseShoppingPlan(shopper);shopper.shoppingIndex=shopper.shoppingPlan.length;const leftQueue=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===-3.4).length,rightQueue=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===3.4).length;shopper.lane=leftQueue<=rightQueue?-3.4:3.4;shopper.queueSlot=shopper.lane===-3.4?leftQueue:rightQueue;const queueAhead=leftQueue+rightQueue;if(shopper.profile.personality==='impatient'&&queueAhead>=shopper.profile.queueLimit){this.returnShopperBasket(shopper);this.dayLostShoppers++;shopper.phase='leave';this.sendShopperToExit(shopper);return}if(shopper.items.length){shopper.phase='queue';shopper.queueTimer=0;shopper.timer=this.cashierSeconds>0?Math.max(2,8-this.staff*1.6):999;this.refreshQueuePositions();if(!this.activeCustomer)this.activeCustomer=shopper}else{this.dayLostShoppers++;shopper.phase='leave';this.sendShopperToExit(shopper)}}
+ private finishShoppingTrip(shopper:Shopper):void{this.releaseShoppingPlan(shopper);shopper.shoppingIndex=shopper.shoppingPlan.length;const leftQueue=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===-3.4).length,rightQueue=this.shoppers.filter(other=>other.phase==='queue'&&other.lane===3.4).length;shopper.lane=leftQueue<=rightQueue?-3.4:3.4;shopper.queueSlot=shopper.lane===-3.4?leftQueue:rightQueue;const queueAhead=leftQueue+rightQueue;if(shopper.profile.personality==='impatient'&&queueAhead>=shopper.profile.queueLimit){this.returnShopperBasket(shopper);this.dayLostShoppers++;shopper.phase='leave';this.sendShopperToExit(shopper);return}if(shopper.items.length&&this.firstFloorUnlocked&&!shopper.visitedUpstairs&&Math.random()<.4){shopper.visitedUpstairs=true;shopper.phase='upstairs';shopper.upstairsTimer=0;shopper.timer=.9;shopper.upstairsGoal=new THREE.Vector3(24.6+Math.random()*3.5,0,-4+Math.random()*8);shopper.root.position.set(FIRST_FLOOR.topStair.x+.5,0,FIRST_FLOOR.topStair.z+.5);shopper.path=[];shopper.target.copy(shopper.upstairsGoal);return}
+  if(shopper.items.length){shopper.phase='queue';shopper.queueTimer=0;shopper.timer=this.cashierSeconds>0?Math.max(2,8-this.staff*1.6):999;this.refreshQueuePositions();if(!this.activeCustomer)this.activeCustomer=shopper}else{this.dayLostShoppers++;shopper.phase='leave';this.sendShopperToExit(shopper)}}
  private abandonImpatientQueue(shopper:Shopper):void{this.returnShopperBasket(shopper);this.dayLostShoppers++;shopper.phase='leave';this.sendShopperToExit(shopper);if(this.activeCustomer===shopper)this.activeCustomer=this.shoppers.find(other=>other!==shopper&&other.phase==='queue')??null;this.refreshQueuePositions();this.toast('The checkout queue was too long. This shopper put their items back and left.') }
  private findShopperAlternative(shopper:Shopper,missing:ShoppingStop):ShoppingStop|undefined{
   const planned=new Set(shopper.shoppingPlan.filter((_,index)=>index!==shopper.shoppingIndex).map(stop=>stop.id)),candidates:{stop:ShoppingStop;score:number}[]=[]
@@ -719,17 +831,8 @@ export class Game {
   if(!this.advanceToReachableShoppingStop(shopper)){this.finishShoppingTrip(shopper);return}
   this.publish()
  }
- private makeShopper(profile:ShopperProfile):{root:THREE.Group;basket:THREE.Group;arms:THREE.Group[];legs:THREE.Group[];head:THREE.Group;child?:THREE.Group}{
-  const root=new THREE.Group(),shirt=mat(['#226d63','#713b83','#d17b30','#345886','#ac3f49','#557e42','#916632','#39808b','#c05728','#614c82','#47735f','#ad7858'][Math.floor(Math.random()*12)]),skin=mat(['#70452f','#8f5c40','#ad7654','#c48d6b','#d49d7c','#bd825c'][Math.floor(Math.random()*6)]),hair=mat(profile.ageGroup==='elderly'?'#b8b6ad':['#292421','#50382d','#18191d','#794d34','#332e4b','#9a6942'][Math.floor(Math.random()*6)]),pants=mat(['#364357','#4d4a3e','#303e46','#695546','#41425a','#323c37'][Math.floor(Math.random()*6)]);
-  const height=profile.ageGroup==='elderly'?.94:profile.ageGroup==='teen'?.92:profile.ageGroup==='parent'?.99:1+Math.random()*.09,torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.4,4,10),shirt);torso.position.y=1.04*height;torso.scale.set(1,height,1);torso.castShadow=true;root.add(torso);
-  const head=new THREE.Group();head.position.y=1.45*height;const face=new THREE.Mesh(new THREE.SphereGeometry(.225,14,12),skin);face.position.y=.12;face.castShadow=true;head.add(face);const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.229,12,8),hair);hairCap.scale.y=.45;hairCap.position.set(0,.27,-.015);head.add(hairCap);const eyeMat=mat('#272323');for(const x of [-.075,.075]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.022,8,6),eyeMat);eye.position.set(x,.14,.202);head.add(eye)}if(profile.ageGroup==='elderly'){const glasses=mat('#4b514f');for(const x of [-.075,.075]){const lens=new THREE.Mesh(new THREE.TorusGeometry(.055,.008,5,12),glasses);lens.position.set(x,.145,.204);head.add(lens)}const bridge=new THREE.Mesh(new THREE.BoxGeometry(.06,.012,.012),glasses);bridge.position.set(0,.145,.205);head.add(bridge)}root.add(head);
-  const arms:THREE.Group[]=[],legs:THREE.Group[]=[],sleeve=new THREE.CapsuleGeometry(.075,.27,3,7),limb=new THREE.CapsuleGeometry(.09,.29,3,7);for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.32,1.19*height,0);const upper=new THREE.Mesh(sleeve,shirt);upper.position.y=-.20;upper.rotation.z=side*.12;arm.add(upper);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,8,6),skin);hand.position.y=-.42;arm.add(hand);root.add(arm);arms.push(arm);const leg=new THREE.Group();leg.position.set(side*.14,.63,0);const lower=new THREE.Mesh(limb,pants);lower.position.y=-.20;leg.add(lower);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.15,.09,.25),mat('#41352e'));shoe.position.set(0,-.4,.055);leg.add(shoe);root.add(leg);legs.push(leg)}
-  if(profile.personality==='premium'){const scarf=new THREE.Mesh(new THREE.TorusGeometry(.23,.035,6,14),mat('#c39a55'));scarf.rotation.x=Math.PI/2;scarf.position.y=1.31;root.add(scarf)}
-  const basket=new THREE.Group();basket.position.set(.42,.56,.15);const orange=mat('#c56d37'),basketParts=[box(.43,.055,.34,'#a95b31'),box(.43,.045,.04,'#d58042'),box(.43,.045,.04,'#d58042'),box(.04,.32,.34,'#bf6535'),box(.04,.32,.34,'#bf6535')];basketParts[0].position.y=.08;basketParts[1].position.set(0,.30,.15);basketParts[2].position.set(0,.30,-.15);basketParts[3].position.set(-.195,.16,0);basketParts[4].position.set(.195,.16,0);for(const part of basketParts){part.material=orange;basket.add(part)}for(const x of [-.13,0,.13])for(const z of [-.10,.10]){const rail=box(.025,.22,.025,'#d6864a');rail.position.set(x,.18,z);basket.add(rail)}root.add(basket);
-  let child:THREE.Group|undefined;if(profile.hasChild){child=new THREE.Group();child.position.set(-.48,0,-.18);const kidShirt=mat(['#e9a54b','#6aa8cc','#d76b75','#87a858'][Math.floor(Math.random()*4)]),kidSkin=mat(['#8f5c40','#ad7654','#c48d6b'][Math.floor(Math.random()*3)]),body=new THREE.Mesh(new THREE.CapsuleGeometry(.15,.24,3,8),kidShirt);body.position.y=.51;child.add(body);const kidHead=new THREE.Mesh(new THREE.SphereGeometry(.145,10,8),kidSkin);kidHead.position.y=.82;child.add(kidHead);const cap=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),mat('#433a38'));cap.scale.y=.4;cap.position.set(0,.94,-.01);child.add(cap);root.add(child)}
-  return{root,basket,arms,legs,head,child}
- }
- private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.5,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={aiOrder:this.nextShopperOrder++,root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],scannedProducts:[],items:[],shoppingPlan,shoppingIndex:0,scanned:0,queueSlot:-1,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
+ private makeShopper(profile:ShopperProfile):{root:THREE.Group;basket:THREE.Group;arms:THREE.Group[];legs:THREE.Group[];head:THREE.Group;child?:THREE.Group}{return buildShopperModel(profile)}
+ private spawnShopper():void{if(!this.shopOpen)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.5,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={aiOrder:this.nextShopperOrder++,root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],beltProducts:[],scannedProducts:[],items:[],satisfaction:100,visitedUpstairs:false,shoppingPlan,shoppingIndex:0,scanned:0,queueSlot:-1,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);this.setShopperTarget(shopper,approach.x,approach.z)}
  private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,dt:number):THREE.Vector3{
   if(toward.lengthSq()<.001)return new THREE.Vector3()
   const desired=toward.clone().normalize(),start=c.root.position,step=Math.max(.025,speed*Math.max(0,dt)),angles=[0,25,-25,50,-50,75,-75,105,-105,145,-145,180]
@@ -840,7 +943,7 @@ export class Game {
   if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null
   this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()
  }
- private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.recoveryFailures>=4){this.rescueStalledShopper(c);continue}if(c.phase==='shop'&&c.recoveryFailures>=2&&c.repathCooldown<=0&&this.replanStalledShopper(c)){c.recoveryFailures++;c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=.3;continue}c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue')c.queueTimer+=dt;if(c.phase==='queue'&&!c.checkoutStage&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price;this.daySales+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.checkoutSettled){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}if(c.phase==='queue'&&this.shopperWithinReach(c.root.position,c.target)){c.path=[c.target.clone()];c.pathIndex=0;c.velocity.set(0,0,0)}if(c.path.length===0&&c.repathCooldown<=0){const repaired=this.recoverShopperPath(c)||this.repathAroundFixture(c);c.repathCooldown=repaired?1.15:.55;if(repaired){c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity}else c.recoveryFailures++}let waypoint=c.path[c.pathIndex];const v=waypoint?new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z):new THREE.Vector3();while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;/* Each leg needs a fresh progress baseline; a previous waypoint near zero must not trigger detour recovery on the next leg. */c.lastGoalDistance=Infinity;c.progressTimer=0;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}if(waypoint&&c.pathIndex>=c.path.length-1&&v.length()<.24&&!this.shopperWithinReach(c.root.position,c.target)){c.path=[]}let moving=v.length()>.2;if(moving){
+ private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.phase==='upstairs'){this.updateUpstairsShopper(c,dt);continue}if(c.recoveryFailures>=4){this.rescueStalledShopper(c);continue}if(c.phase==='shop'&&c.recoveryFailures>=2&&c.repathCooldown<=0&&this.replanStalledShopper(c)){c.recoveryFailures++;c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=.3;continue}c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;if(!c.checkoutStage&&c.queueTimer>8)c.satisfaction=Math.max(10,(c.satisfaction??100)-dt*2.5)}if(c.phase==='queue'&&!c.checkoutStage&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price;this.daySales+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.checkoutSettled){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}if(c.phase==='queue'&&this.shopperWithinReach(c.root.position,c.target)){c.path=[c.target.clone()];c.pathIndex=0;c.velocity.set(0,0,0)}if(c.path.length===0&&c.repathCooldown<=0){const repaired=this.recoverShopperPath(c)||this.repathAroundFixture(c);c.repathCooldown=repaired?1.15:.55;if(repaired){c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity}else c.recoveryFailures++}let waypoint=c.path[c.pathIndex];const v=waypoint?new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z):new THREE.Vector3();while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;/* Each leg needs a fresh progress baseline; a previous waypoint near zero must not trigger detour recovery on the next leg. */c.lastGoalDistance=Infinity;c.progressTimer=0;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}if(waypoint&&c.pathIndex>=c.path.length-1&&v.length()<.24&&!this.shopperWithinReach(c.root.position,c.target)){c.path=[]}let moving=v.length()>.2;if(moving){
   const speed=c.phase==='leave'?Math.max(1.9,c.profile.walkSpeed*1.3):c.profile.walkSpeed*(.95+.05*Math.sin(c.animationTime*.3)),desiredVelocity=this.chooseShopperVelocity(c,v,speed,dt)
   if(desiredVelocity.lengthSq()>.001){
    const displacement=desiredVelocity.clone().multiplyScalar(dt)
@@ -870,15 +973,15 @@ export class Game {
  }if(!moving){c.velocity.set(0,0,0);if(!this.shopperWithinReach(c.root.position,c.target)){c.progressTimer+=dt;c.blockedTimer+=dt;if(c.progressTimer>1.4&&c.repathCooldown<=0){const repaired=this.repathAroundFixture(c)||this.recoverShopperPath(c);c.recoveryFailures++;c.repathCooldown=repaired?1.1:.7;c.progressTimer=0;c.blockedTimer=0;c.lastGoalDistance=Infinity}}else{c.progressTimer=0;c.blockedTimer=0}for(const limb of c.legs)limb.rotation.x*=.72;for(const arm of c.arms)arm.rotation.x*=.72;if(c.phase==='shop'&&c.root.position.distanceTo(c.target)<.9){const reach=.5+.5*Math.sin(this.t*3.8);c.arms[0].rotation.x=-.85*reach;c.arms[0].rotation.z=.12}c.lookTimer-=dt;if(c.lookTimer<=0){c.lookTarget=(Math.random()-.5)*1.15;c.lookTimer=1.5+Math.random()*4.5}}c.head.rotation.y+=(c.lookTarget-c.head.rotation.y)*(1-Math.exp(-3.2*dt));if(c.child){c.child.position.x=-.48+Math.sin(c.animationTime*.35)*.035;c.child.position.y=Math.abs(Math.sin(c.animationTime*.62))*.035}if(c.phase==='shop'&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0)this.completeShoppingStop(c)}if(c.phase==='leave'&&c.root.position.z>14&&c.root.position.distanceTo(c.target)<.8){this.releaseShoppingPlan(c);this.scene.remove(c.root);this.generateCustomerWaste(c.root.position.x);for(const mesh of c.scannedProducts){mesh.parent?.remove(mesh);this.disposeProductMesh(mesh)}for(const mesh of c.basketProducts)this.disposeProductMesh(mesh);this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()}}}
  private disposeProductMesh(group:THREE.Group):void{const shared=new Set<THREE.Material>(productLabelCache.values());group.traverse(object=>{if((object as THREE.Mesh).isMesh){const mesh=object as THREE.Mesh;mesh.geometry.dispose();for(const material of(Array.isArray(mesh.material)?mesh.material:[mesh.material]))if(!shared.has(material)){(material as THREE.MeshStandardMaterial).map?.dispose();material.dispose()}}})}
  private mountCarriedParcel(parcel:THREE.Group):void{const firstPerson=this.cameraMode==='first',parent=firstPerson?this.firstPersonCarryRig:(this.model??this.playerMesh);parcel.parent?.remove(parcel);parcel.position.set(0,firstPerson?0:1.08,firstPerson?0:.62);parcel.rotation.set(0,0,0);parcel.visible=true;parent.add(parcel);this.carryMesh=parcel;if(this.carryHands)this.carryHands.parent?.remove(this.carryHands);const hands=new THREE.Group(),skin=mat('#bb815e'),shirt=mat('#155f53');for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(firstPerson?side*.22:side*.37,firstPerson?.04:1.2,firstPerson?.08:.50);arm.rotation.x=firstPerson?-.25:-.85;const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.22,3,8),shirt);sleeve.position.y=-.08;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),skin);hand.position.set(-side*.04,-.22,.04);arm.add(hand);hands.add(arm)}parent.add(hands);this.carryHands=hands}
- private persistGameState():void{if(!this.storage)return;const save:GameSave={version:1,day:this.day,dayElapsed:this.dayElapsed,electricityDebt:this.electricityDebt,cash:this.cash,revenue:this.revenue,served:this.served,level:this.level,shopOpen:this.shopOpen,player:{x:this.player.x,z:this.player.z,yaw:this.yaw,avatarYaw:this.avatarYaw,pitch:this.pitch,camera:this.cameraMode},stock:products.map(p=>({id:p.id,qty:p.qty,price:p.price,tier:this.priceTiers.get(p.id)??'maintain'})),fixtures:this.fixtures.filter(f=>!f.house).map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id)})),house:{fridge:(this.houseFixture('fridge')?.displayedProducts??[]).map(d=>d.id),shelf:(this.houseFixture('shelf')?.displayedProducts??[]).map(d=>d.id)},needs:{...this.needs},droppedFixtures:this.droppedFixtures.map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id)})),deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty,opened:!!this.carrying.mesh.userData.cartonOpened}:null,dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty,x:d.mesh.position.x,z:d.mesh.position.z,opened:!!d.mesh.userData.cartonOpened})),carryingFixture:this.carryingFixture??null,decorations:[...this.placedDecor.map(d=>({id:d.id,x:d.x,z:d.z,yaw:d.yaw,house:!!d.house})),...(this.previewDecoration?[{id:this.previewDecoration.id,x:this.previewDecoration.x,z:this.previewDecoration.z,yaw:this.previewDecoration.yaw,house:this.inHouse}]:[])]};writeGameSave(save,this.storage)}
- private restoreGame(save:GameSave|null):void{if(!save)return;for(const item of save.decorations??[]){const def=decorCatalog.find(d=>d.id===item.id);if(!def)continue;const inHouse=item.house===true,mesh=this.makeDecorationMesh(def.id);const fixed=this.placeDecorationMesh(mesh,def.id,item.x,item.z,item.yaw,inHouse);if(inHouse)this.houseGroup.add(mesh);else this.scene.add(mesh);this.placedDecor.push({id:def.id,mesh,x:fixed.x,z:fixed.z,yaw:fixed.yaw,house:inHouse});if(this.decorationBlocksPath(def.id)){const s=this.decorationFootprint(def.id),r=Math.abs(Math.sin(item.yaw))>.5;const obstacle={x:fixed.x,z:fixed.z,w:r?s.d:s.w,d:r?s.w:s.d};if(inHouse)this.houseObstacles.push(obstacle);else this.obstacles.push(obstacle)}}this.hasLoadedSave=true;this.day=save.day??1;this.dayElapsed=DAY_NIGHT.daySeconds;if(save.needs)this.needs={hunger:clamp(save.needs.hunger,0,100),thirst:clamp(save.needs.thirst,0,100),energy:clamp(save.needs.energy,0,100),hygiene:clamp(save.needs.hygiene,0,100)};this.electricityDebt=save.electricityDebt??0;this.cash=save.cash;this.revenue=save.revenue;this.served=save.served;this.level=save.level;this.shopOpen=save.shopOpen;this.carryingFixture=save.carryingFixture as FixtureId|null??undefined;this.player.set(save.player.x,0,save.player.z);this.yaw=save.player.yaw;this.avatarYaw=save.player.avatarYaw;this.pitch=save.player.pitch;this.cameraMode=save.player.camera;for(const item of save.stock){const product=products.find(p=>p.id===item.id);if(product){product.qty=Math.min(product.max,item.qty);product.price=item.price;this.priceTiers.set(item.id,item.tier)}}for(const old of this.fixtures)this.scene.remove(old.mesh);this.obstacles=this.obstacles.filter(o=>!this.fixtures.some(f=>o.x===f.x&&o.z===f.z));this.fixtures=[];const restoreDisplays=(fixture:PlacedFixture,ids:string[])=>{for(const id of ids){const product=products.find(p=>p.id===id);if(product&&this.fixtureAccepts(fixture,product))this.addShelfProducts(product,1,fixture)}};for(const item of save.fixtures){if(!fixtureCatalog.some(f=>f.id===item.id))continue;const desiredX=clamp(item.x,-12,12),desiredZ=clamp(item.z,-11,10),safe=this.findSafeRestoredFixturePosition(item.id as FixtureId,desiredX,desiredZ,item.yaw),fixture=this.addPlacedFixture(item.id as FixtureId,safe.x,safe.z,item.yaw);restoreDisplays(fixture,item.products)}if(save.house){const restoreHouse=(kind:'fridge'|'shelf',ids:string[])=>{const fixture=this.houseFixture(kind);if(!fixture)return;for(const id of ids){const product=products.find(p=>p.id===id);if(product&&this.fixtureAccepts(fixture,product))this.addShelfProducts(product,1,fixture)}};restoreHouse('fridge',save.house.fridge);restoreHouse('shelf',save.house.shelf)}for(const item of save.droppedFixtures){if(!fixtureCatalog.some(f=>f.id===item.id))continue;const mesh=this.makeFixtureMesh(item.id as FixtureId);mesh.position.set(item.x,0,item.z);mesh.rotation.y=item.yaw;this.scene.add(mesh);const fixture:PlacedFixture={id:item.id as FixtureId,name:fixtureCatalog.find(f=>f.id===item.id)!.name,mesh,x:item.x,z:item.z,yaw:item.yaw,displayCount:0,displayedProducts:[]};restoreDisplays(fixture,item.products);this.droppedFixtures.push({...fixture})}const addDeliveryCartons=(product:StockItem,units:number)=>{let remaining=Math.max(0,Math.floor(units));while(remaining>0){const qty=Math.min(ITEMS_PER_CARTON,remaining),parcel=this.makeParcel(product,qty);this.deliveries.push({id:product.id,qty,mesh:parcel});this.scene.add(parcel);remaining-=qty}}
+ private persistGameState():void{if(!this.storage)return;const save:GameSave={version:1,day:this.day,dayElapsed:this.dayElapsed,electricityDebt:this.electricityDebt,cash:this.cash,xp:this.xp,firstFloorUnlocked:this.firstFloorUnlocked,revenue:this.revenue,served:this.served,level:this.level,shopOpen:this.shopOpen,player:{x:this.player.x,z:this.player.z,yaw:this.yaw,avatarYaw:this.avatarYaw,pitch:this.pitch,camera:this.cameraMode},stock:products.map(p=>({id:p.id,qty:p.qty,price:p.price,tier:this.priceTiers.get(p.id)??'maintain'})),fixtures:this.fixtures.filter(f=>!f.house).map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id)})),house:{fridge:(this.houseFixture('fridge')?.displayedProducts??[]).map(d=>d.id),shelf:(this.houseFixture('shelf')?.displayedProducts??[]).map(d=>d.id)},needs:{...this.needs},droppedFixtures:this.droppedFixtures.map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id)})),deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty,opened:!!this.carrying.mesh.userData.cartonOpened}:null,dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty,x:d.mesh.position.x,z:d.mesh.position.z,opened:!!d.mesh.userData.cartonOpened})),carryingFixture:this.carryingFixture??null,decorations:[...this.placedDecor.map(d=>({id:d.id,x:d.x,z:d.z,yaw:d.yaw,house:!!d.house})),...(this.previewDecoration?[{id:this.previewDecoration.id,x:this.previewDecoration.x,z:this.previewDecoration.z,yaw:this.previewDecoration.yaw,house:this.inHouse}]:[])]};writeGameSave(save,this.storage)}
+ private restoreGame(save:GameSave|null):void{if(!save)return;for(const item of save.decorations??[]){const def=decorCatalog.find(d=>d.id===item.id);if(!def)continue;const inHouse=item.house===true,mesh=this.makeDecorationMesh(def.id);const fixed=this.placeDecorationMesh(mesh,def.id,item.x,item.z,item.yaw,inHouse);if(inHouse)this.houseGroup.add(mesh);else this.scene.add(mesh);this.placedDecor.push({id:def.id,mesh,x:fixed.x,z:fixed.z,yaw:fixed.yaw,house:inHouse});if(this.decorationBlocksPath(def.id)){const s=this.decorationFootprint(def.id),r=Math.abs(Math.sin(item.yaw))>.5;const obstacle={x:fixed.x,z:fixed.z,w:r?s.d:s.w,d:r?s.w:s.d};if(inHouse)this.houseObstacles.push(obstacle);else this.obstacles.push(obstacle)}}this.hasLoadedSave=true;this.day=save.day??1;this.dayElapsed=DAY_NIGHT.daySeconds;if(save.needs)this.needs={hunger:clamp(save.needs.hunger,0,100),thirst:clamp(save.needs.thirst,0,100),energy:clamp(save.needs.energy,0,100),hygiene:clamp(save.needs.hygiene,0,100)};this.electricityDebt=save.electricityDebt??0;this.cash=save.cash;this.xp=Math.max(0,save.xp??0);if(save.firstFloorUnlocked){this.firstFloorUnlocked=true;this.ensureFirstFloor();this.setStairLock(false)}this.revenue=save.revenue;this.served=save.served;this.level=save.level;this.shopOpen=save.shopOpen;this.carryingFixture=save.carryingFixture as FixtureId|null??undefined;this.player.set(save.player.x,0,save.player.z);this.yaw=save.player.yaw;this.avatarYaw=save.player.avatarYaw;this.pitch=save.player.pitch;this.cameraMode=save.player.camera;for(const item of save.stock){const product=products.find(p=>p.id===item.id);if(product){product.qty=Math.min(product.max,item.qty);product.price=item.price;this.priceTiers.set(item.id,item.tier)}}for(const old of this.fixtures)this.scene.remove(old.mesh);this.obstacles=this.obstacles.filter(o=>!this.fixtures.some(f=>o.x===f.x&&o.z===f.z));this.fixtures=[];const restoreDisplays=(fixture:PlacedFixture,ids:string[])=>{for(const id of ids){const product=products.find(p=>p.id===id);if(product&&this.fixtureAccepts(fixture,product))this.addShelfProducts(product,1,fixture)}};for(const item of save.fixtures){if(!fixtureCatalog.some(f=>f.id===item.id))continue;const desiredX=clamp(item.x,-12,12),desiredZ=clamp(item.z,-11,10),safe=this.findSafeRestoredFixturePosition(item.id as FixtureId,desiredX,desiredZ,item.yaw),fixture=this.addPlacedFixture(item.id as FixtureId,safe.x,safe.z,item.yaw);restoreDisplays(fixture,item.products)}if(save.house){const restoreHouse=(kind:'fridge'|'shelf',ids:string[])=>{const fixture=this.houseFixture(kind);if(!fixture)return;for(const id of ids){const product=products.find(p=>p.id===id);if(product&&this.fixtureAccepts(fixture,product))this.addShelfProducts(product,1,fixture)}};restoreHouse('fridge',save.house.fridge);restoreHouse('shelf',save.house.shelf)}for(const item of save.droppedFixtures){if(!fixtureCatalog.some(f=>f.id===item.id))continue;const mesh=this.makeFixtureMesh(item.id as FixtureId);mesh.position.set(item.x,0,item.z);mesh.rotation.y=item.yaw;this.scene.add(mesh);const fixture:PlacedFixture={id:item.id as FixtureId,name:fixtureCatalog.find(f=>f.id===item.id)!.name,mesh,x:item.x,z:item.z,yaw:item.yaw,displayCount:0,displayedProducts:[]};restoreDisplays(fixture,item.products);this.droppedFixtures.push({...fixture})}const addDeliveryCartons=(product:StockItem,units:number)=>{let remaining=Math.max(0,Math.floor(units));while(remaining>0){const qty=Math.min(ITEMS_PER_CARTON,remaining),parcel=this.makeParcel(product,qty);this.deliveries.push({id:product.id,qty,mesh:parcel});this.scene.add(parcel);remaining-=qty}}
   const addDroppedCartons=(product:StockItem,units:number,x:number,z:number,opened=false)=>{let remaining=Math.max(0,Math.floor(units)),index=0;do{const qty=Math.min(ITEMS_PER_CARTON,remaining),parcel=this.makeParcel(product,qty);parcel.userData.cartonOpened=opened||qty===0;parcel.position.set(x+(index%3)*.62,0,z+Math.floor(index/3)*.54);this.scene.add(parcel);this.droppedPackages.push({id:product.id,qty,mesh:parcel});remaining-=qty;index++}while(remaining>0)}
   for(const item of save.deliveries){const product=products.find(p=>p.id===item.id);if(product)addDeliveryCartons(product,item.qty)}
   for(const item of save.dropped){const product=products.find(p=>p.id===item.id);if(product)addDroppedCartons(product,item.qty,item.x,item.z,item.opened===true)}
   if(save.carrying){const product=products.find(p=>p.id===save.carrying!.id);if(product){const remaining=Math.max(0,Math.floor(save.carrying.qty)),carriedQty=Math.min(ITEMS_PER_CARTON,remaining),parcel=this.makeParcel(product,carriedQty);parcel.userData.cartonOpened=save.carrying.opened===true||carriedQty===0;this.carrying={id:product.id,qty:carriedQty,mesh:parcel};this.carryMesh=parcel;if(remaining>carriedQty)addDroppedCartons(product,remaining-carriedQty,this.player.x,this.player.z+.8,save.carrying.opened===true)}}
   this.positionDeliveryParcels();this.updateShopStatusBoard()}
  private announceShortage():void{this.shortageElapsed=0;const candidates=products.filter(p=>p.qty<=Math.max(2,Math.ceil(p.max*.25)));const product=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:products[Math.floor(Math.random()*products.length)];this.shortageProductId=product.id;this.toast(`there is shortage of ${product.name} product`);this.publish()}
- private snapshot():Snapshot{const customer=this.checkoutCustomer(),fridge=this.nearestFridge();return{dayReport:this.dayReport?{...this.dayReport}:null,day:this.day,isNight:isNightAt(this.dayElapsed),clock:clockAt(this.dayElapsed),electricityDebt:this.electricityDebt,waste:this.wasteMeshes.length,shopOpen:this.shopOpen,fridgeNearby:!!fridge,fridgeOpen:!!fridge&&this.fridgeDoorOpen(fridge),cash:this.cash,revenue:this.revenue,served:this.served,customers:this.shoppers.length,staff:this.staff,cashierSeconds:Math.ceil(this.cashierSeconds),entranceDoorOpen:this.entranceDoorOpen>.8,level:this.level,camera:this.cameraMode,stock:products.map(p=>({...p,tier:this.priceTiers.get(p.id)??'maintain'})),shortage:this.shortageProductId?{id:this.shortageProductId,name:products.find(p=>p.id===this.shortageProductId)?.name??this.shortageProductId}:null,order:customer?customer.items.slice(customer.scanned).map(id=>products.find(x=>x.id===id)?.name??id).join(', '):'',checkout:customer&&customer.checkoutStage?{method:customer.paymentMethod??'card',stage:customer.checkoutStage,total:customer.paymentTotal??0,paid:customer.amountPaid??0,cashTendered:customer.cashTendered??0,changeDue:Math.max(0,(customer.amountPaid??0)-(customer.paymentTotal??0)),changeGiven:customer.changeGiven??0,cardEntry:customer.cardEntry??'',itemsScanned:customer.scanned,itemsTotal:customer.items.length}:null,prompt:this.interactionPrompt(),computerOpen:this.computerOpen,deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty}:null,carryingCartonOpen:!!this.carrying?.mesh.userData.cartonOpened,cartonBinNearby:!!this.carrying&&this.carrying.qty===0&&Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2,carryingFixture:this.carryingFixture??(this.carryingDecoration?'decoration':null),inHouse:this.inHouse,needs:{...this.needs},fixtures:fixtureCatalog.map(f=>({id:f.id,name:f.name,cost:f.cost,placed:this.fixtures.filter(x=>x.id===f.id).length})),decorations:decorCatalog.map(d=>({id:d.id,name:d.name,cost:d.cost,placed:this.placedDecor.filter(x=>x.id===d.id).length}))}}
+ private snapshot():Snapshot{const customer=this.checkoutCustomer(),fridge=this.nearestFridge();return{dayReport:this.dayReport?{...this.dayReport}:null,day:this.day,isNight:isNightAt(this.dayElapsed),clock:clockAt(this.dayElapsed),electricityDebt:this.electricityDebt,waste:this.wasteMeshes.length,shopOpen:this.shopOpen,fridgeNearby:!!fridge,fridgeOpen:!!fridge&&this.fridgeDoorOpen(fridge),cash:this.cash,revenue:this.revenue,served:this.served,customers:this.shoppers.length,staff:this.staff,cashierSeconds:Math.ceil(this.cashierSeconds),entranceDoorOpen:this.entranceDoorOpen>.8,level:this.level,camera:this.cameraMode,stock:products.map(p=>({...p,tier:this.priceTiers.get(p.id)??'maintain'})),shortage:this.shortageProductId?{id:this.shortageProductId,name:products.find(p=>p.id===this.shortageProductId)?.name??this.shortageProductId}:null,order:customer?this.remainingItems(customer).map(id=>products.find(x=>x.id===id)?.name??id).join(', '):'',checkout:customer&&customer.checkoutStage?{method:customer.paymentMethod??'card',stage:customer.checkoutStage,total:customer.paymentTotal??0,scannedTotal:this.scannedTotal(customer),paid:customer.amountPaid??0,cashTendered:customer.cashTendered??0,changeDue:Math.max(0,Math.round((customer.amountPaid??0)-(customer.paymentTotal??0))),changeGiven:customer.changeGiven??0,cardEntry:customer.cardEntry??'',itemsScanned:customer.scanned,itemsTotal:customer.items.length,lastItem:(()=>{const r=this.registerState.get(customer.lane);return r&&r.lastName?{name:r.lastName,price:r.lastPrice}:null})(),remaining:Math.max(0,customer.items.length-customer.scanned),paymentApproved:!!customer.paymentApproved,paymentError:customer.paymentError??'',satisfaction:Math.round(customer.satisfaction??100),changeNotes:[...(customer.changeNotes??[])]}:null,xp:Math.round(this.xp),cashierView:this.cashierView,firstFloorUnlocked:this.firstFloorUnlocked,upstairs:this.upstairs,lastApproval:this.lastApproval?{method:this.lastApproval.method,total:this.lastApproval.total,approved:this.lastApproval.approved}:null,prompt:this.interactionPrompt(),computerOpen:this.computerOpen,deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty}:null,carryingCartonOpen:!!this.carrying?.mesh.userData.cartonOpened,cartonBinNearby:!!this.carrying&&this.carrying.qty===0&&Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2,carryingFixture:this.carryingFixture??(this.carryingDecoration?'decoration':null),inHouse:this.inHouse,needs:{...this.needs},fixtures:fixtureCatalog.map(f=>({id:f.id,name:f.name,cost:f.cost,placed:this.fixtures.filter(x=>x.id===f.id).length})),decorations:decorCatalog.map(d=>({id:d.id,name:d.name,cost:d.cost,placed:this.placedDecor.filter(x=>x.id===d.id).length}))}}
  private spawnThief():void{
   const fixture=this.fixtures.slice().sort((a,b)=>b.displayedProducts.length-a.displayedProducts.length)[0];
   if(!fixture){this.thiefCooldown=300;return}
@@ -948,6 +1051,7 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   this.addPlacedFixture('shelf',0,-2.3,0);for(const p of products)if(p.qty>0&&this.fixtureAccepts(this.fixtures[0],p))this.addShelfProducts(p,p.qty,this.fixtures[0])
   // Two checkouts and small card terminals.
   for(const x of [-3.4,3.4]){const counter=box(3.8,1.1,1.15,'#d5b48b');counter.position.set(x,.57,7.3);this.scene.add(counter);const belt=box(2.9,.08,.75,'#343a3c');belt.position.set(x,1.17,7.15);this.scene.add(belt);const scannerBase=box(.48,.08,.34,'#263438');scannerBase.position.set(x-.72,1.25,6.73);this.scene.add(scannerBase);const scannerTop=box(.38,.05,.26,'#d93c3c');scannerTop.position.set(x-.72,1.32,6.73);this.scene.add(scannerTop);const beam=box(.045,.38,.045,'#ff4d4d');beam.position.set(x-.72,1.48,6.73);const beamMaterial=beam.material as THREE.MeshStandardMaterial;beamMaterial.emissive.set('#ff2424');beamMaterial.emissiveIntensity=.15;beam.visible=false;this.scene.add(beam);this.scannerBeams.set(x,beam);const screen=box(.34,.32,.08,'#243948');screen.position.set(x+1.3,1.28,7.3);this.scene.add(screen);const drawer=new THREE.Group(),drawerBase=box(.62,.12,.50,'#263438'),tray=box(.56,.035,.42,'#43514c');drawer.add(drawerBase,tray);drawer.position.set(x+.60,1.27,6.55);this.scene.add(drawer);this.cashDrawers.set(x,drawer);const terminal=new THREE.Group(),terminalBase=box(.43,.075,.33,'#263438'),terminalScreen=box(.32,.16,.025,'#102c2a');terminalScreen.position.set(0,.13,-.06);const terminalPad=box(.30,.025,.18,'#62736d');terminalPad.position.set(0,.06,.06);terminal.add(terminalBase,terminalScreen,terminalPad);terminal.position.set(x+1.10,1.24,6.88);this.scene.add(terminal);this.posTerminals.set(x,terminal);this.obstacles.push({x,z:7.3,w:3.8,d:1.15})}
+  this.makeCheckoutExtras();this.makeStoreStairs()
   const apron=new THREE.Mesh(new THREE.PlaneGeometry(28,12),mat('#b8b9ae',.62));apron.rotation.x=-Math.PI/2;apron.position.set(0,-.02,20.7);apron.receiveShadow=true;this.scene.add(apron);for(let x=-12;x<=12;x+=2){const seam=new THREE.Mesh(new THREE.BoxGeometry(.025,.012,11.2),mat('#a4a69b',.84));seam.position.set(x,.005,20.8);this.scene.add(seam)}const curb=box(28,.18,.35,'#8b9189');curb.position.set(0,.08,26.5);this.scene.add(curb);
   // Continuous paved far sidewalk supports the relocated house and shops beyond the road (z=38.5).
   const farSidewalk=new THREE.Mesh(new THREE.PlaneGeometry(32,15),mat('#b8b9ae',.62));farSidewalk.rotation.x=-Math.PI/2;farSidewalk.position.set(0,-.01,46);farSidewalk.receiveShadow=true;this.scene.add(farSidewalk)
@@ -1549,6 +1653,135 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
  }
  private makeDeliveryPoint():void{const x=5.2,z=18.3,pallet=box(6.4,.14,3.3,'#97714d');pallet.position.set(x,.07,z);this.scene.add(pallet);for(let i=0;i<9;i++){const slat=box(.11,.04,3.1,'#b68a5b');slat.position.set(x-2.8+i*.7,.16,z);this.scene.add(slat)}const stripe=new THREE.Mesh(new THREE.PlaneGeometry(6.9,3.8),new THREE.MeshBasicMaterial({color:'#e7bd55',transparent:true,opacity:.12,side:THREE.DoubleSide}));stripe.rotation.x=-Math.PI/2;stripe.position.set(x,.014,z);this.scene.add(stripe);this.obstacles.push({x,z,w:6.4,d:3.3});this.sign('SUPPLIER DELIVERY','Collect openable cartons here',x,2.35,16.52,5.1,'#b66b25');this.loadExteriorEnvironment()}
  private updateEntranceDoors(dt:number):void{const playerAtDoor=this.player.z>12.1&&this.player.z<17.4,active=playerAtDoor||this.shoppers.some(shopper=>shopper.root.position.z>12.1&&shopper.root.position.z<16);const target=active?1:0;this.entranceDoorOpen+=(target-this.entranceDoorOpen)*(1-Math.exp(-7*dt));if(this.entranceDoors[0])this.entranceDoors[0].position.x=-1.02-this.entranceDoorOpen*1.18;if(this.entranceDoors[1])this.entranceDoors[1].position.x=1.02+this.entranceDoorOpen*1.18}
+ private makeCheckoutExtras():void{
+  for(const lane of [-3.4,3.4]){
+   const counterTop=new THREE.Mesh(new THREE.BoxGeometry(3.78,.045,1.12),new THREE.MeshStandardMaterial({map:woodColorTexture(),color:'#e0c49c',roughness:.52}))
+   counterTop.name='checkout-counter';counterTop.position.set(lane,1.135,7.3);counterTop.userData.counterLane=lane;counterTop.receiveShadow=true;this.scene.add(counterTop);this.counterMeshes.push(counterTop)
+   for(let i=0;i<9;i++){const slat=new THREE.Mesh(new THREE.BoxGeometry(.28,.025,.7),new THREE.MeshStandardMaterial({color:i%2?'#2f3638':'#3c4446',roughness:.62}));slat.position.set(lane-.98+i*.24,1.222,7.15);this.scene.add(slat)}
+   for(const z of [6.78,7.52]){const rail=new THREE.Mesh(new THREE.BoxGeometry(2.96,.07,.05),new THREE.MeshStandardMaterial({color:'#8d9698',roughness:.34,metalness:.65}));rail.position.set(lane,1.22,z);this.scene.add(rail)}
+   // Bagging area with stand and paper bags.
+   const station=new THREE.Group();station.name='bag-station';station.position.set(lane+1.25,0,6.72)
+   const standTop=box(.76,.06,.58,'#c9a26f');standTop.position.y=.84;station.add(standTop)
+   const standPost=box(.08,.86,.08,'#8a6a45');standPost.position.set(.3,.42,0);station.add(standPost)
+   for(let i=0;i<3;i++){const bag=box(.3,.34,.19,'#cf9b57');bag.position.set(i*.03,.17+i*.02,-i*.02);station.add(bag);const fold=box(.31,.02,.2,'#b98744');fold.position.set(i*.03,.345+i*.02,-i*.02);station.add(fold)}
+   const bagOpen=box(.3,.34,.19,'#d7a765');bagOpen.position.set(-.05,.17,.16);station.add(bagOpen)
+   const openInner=box(.25,.2,.14,'#7b5a3d');openInner.position.set(-.05,.24,.17);station.add(openInner)
+   this.scene.add(station);this.bagStations.set(lane,station)
+   // Live register screen facing the cashier.
+   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=160
+   const ctx=canvas.getContext('2d') as unknown as CanvasRenderingContext2D
+   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace
+   const display=new THREE.Mesh(new THREE.PlaneGeometry(.32,.26),new THREE.MeshBasicMaterial({map:texture}));display.position.set(lane+1.3,1.28,7.253);display.rotation.y=Math.PI;this.scene.add(display)
+   this.registerState.set(lane,{ctx,texture,line:'READY',sub:'Scan items',amount:0,price:0,lastName:'',lastPrice:0})
+   this.updateRegisterScreen(lane,'READY',0,0,'Scan items')
+   // Live card machine screen.
+   const tCanvas=document.createElement('canvas');tCanvas.width=256;tCanvas.height=128
+   const tCtx=tCanvas.getContext('2d') as unknown as CanvasRenderingContext2D
+   const tTex=new THREE.CanvasTexture(tCanvas);tTex.colorSpace=THREE.SRGBColorSpace
+   const tDisplay=new THREE.Mesh(new THREE.PlaneGeometry(.3,.14),new THREE.MeshBasicMaterial({map:tTex}));tDisplay.position.set(lane+1.10,1.372,6.802);tDisplay.rotation.y=Math.PI;this.scene.add(tDisplay)
+   this.terminalState.set(lane,{ctx:tCtx,texture:tTex});this.updateTerminalScreen(lane,['READY','₹—'],'#8bffad')
+  }
+ }
+ private updateRegisterScreen(lane:number,line:string,amount:number,price:number,sub:string):void{
+  const state=this.registerState.get(lane);if(!state)return
+  state.line=line;state.amount=amount;state.sub=sub;state.price=price;if(price>0){state.lastName=line;state.lastPrice=price}
+  const ctx=state.ctx
+  ctx.fillStyle='#0c2422';ctx.fillRect(0,0,256,160)
+  ctx.fillStyle='#8bffad';ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText('NAMASTE MARKET',128,22)
+  ctx.fillStyle='#ffe8b0';ctx.font='bold 20px system-ui';ctx.fillText(line.slice(0,20),128,52)
+  ctx.fillStyle='#ffffff';ctx.font='bold 38px system-ui';ctx.fillText(amount>0?`₹${Math.round(amount)}`:'—',128,100)
+  ctx.fillStyle='#b9d8bf';ctx.font='13px system-ui';ctx.fillText(sub.slice(0,30),128,138)
+  state.texture.needsUpdate=true
+ }
+ private updateTerminalScreen(lane:number,lines:string[],color='#8bffad'):void{
+  const state=this.terminalState.get(lane);if(!state)return
+  const ctx=state.ctx;ctx.fillStyle='#061513';ctx.fillRect(0,0,256,128);ctx.textAlign='center';ctx.fillStyle=color
+  ctx.font=(lines[0]?.length??0)>10?'bold 26px system-ui':'bold 40px system-ui';ctx.fillText(lines[0]??'',128,54)
+  ctx.fillStyle='#d8efe0';ctx.font='bold 30px system-ui';ctx.fillText(lines[1]??'',128,104)
+  state.texture.needsUpdate=true
+ }
+ private openCashierView(lane:number,announce:boolean):void{
+  this.cashierView=true;this.cashierLane=lane<0?-3.4:3.4;this.cameraReady=false
+  if(announce)this.toast('Cashier view: drag or tap each item across the scanner.')
+ }
+ closeCashierView():void{if(!this.cashierView)return;this.cashierView=false;this.drag=undefined;this.pendingPayment=undefined;this.cashierLane=null;this.cameraReady=false}
+ private raycast(nx:number,ny:number):THREE.Intersection[]{this.camera.updateMatrixWorld();this.raycaster.setFromCamera(new THREE.Vector2(nx,ny),this.camera);return this.raycaster.intersectObjects(this.scene.children,true)}
+ private findBeltItem(object:THREE.Object3D):{mesh:THREE.Group;shopper:Shopper}|undefined{
+  for(let node:THREE.Object3D|null=object;node;node=node.parent){for(const shopper of this.shoppers){if(shopper.beltProducts.includes(node as THREE.Group))return{mesh:node as THREE.Group,shopper}}}
+  return undefined
+ }
+ private findPaymentMesh(object:THREE.Object3D):Shopper|undefined{
+  for(let node:THREE.Object3D|null=object;node;node=node.parent){for(const shopper of this.shoppers){if(shopper.paymentProp===node)return shopper}}
+  return undefined
+ }
+ pointerDown(nx:number,ny:number):void{
+  this.pointerStart={x:nx,y:ny};this.pointerMoved=false;this.pendingPayment=undefined
+  if(!this.cashierView)return
+  for(const hit of this.raycast(nx,ny)){
+   const item=this.findBeltItem(hit.object)
+   if(item){this.drag={mesh:item.mesh,shopper:item.shopper,lane:item.shopper.lane};return}
+   const pay=this.findPaymentMesh(hit.object)
+   if(pay){this.pendingPayment=pay;return}
+  }
+ }
+ pointerMove(nx:number,ny:number):void{
+  if(!this.drag||!this.cashierView)return
+  if(Math.hypot(nx-this.pointerStart.x,ny-this.pointerStart.y)>.016)this.pointerMoved=true
+  this.camera.updateMatrixWorld();this.raycaster.setFromCamera(new THREE.Vector2(nx,ny),this.camera)
+  const point=new THREE.Vector3()
+  if(!this.raycaster.ray.intersectPlane(this.pointerPlane,point))return
+  const lane=this.drag.lane
+  this.drag.mesh.position.set(clamp(point.x,lane-1.6,lane+1.6),1.28,clamp(point.z,6.35,8.2))
+ }
+ pointerUp(nx:number,ny:number):void{
+  if(!this.cashierView){if(this.pointerMoved)return;for(const hit of this.raycast(nx,ny)){if(this.counterMeshes.includes(hit.object as THREE.Mesh)){const lane=Number(hit.object.userData.counterLane);const customer=this.checkoutCustomer(lane);if(customer&&!customer.checkoutStage)this.beginCheckout(customer);else this.openCashierView(lane,true);return}}return}
+  if(this.drag){
+   const {mesh,shopper,lane}=this.drag;this.drag=undefined
+   if(shopper.checkoutStage==='scanning'&&shopper.beltProducts.includes(mesh)){
+    const scanner=new THREE.Vector3(lane-.72,1.3,6.73),over=Math.hypot(mesh.position.x-scanner.x,mesh.position.z-scanner.z)<.78
+    if(!this.pointerMoved||over)this.advanceScan(shopper,mesh)
+    else{const idx=shopper.beltProducts.indexOf(mesh),col=idx%4,row=Math.floor(idx/4),home=new THREE.Vector3(lane+(col-1)*.55,1.23,7.08+(row%2)*.2);this.checkoutTransfers.push({mesh,from:mesh.position.clone(),to:home,elapsed:0,duration:.24,onComplete:()=>{if(shopper.checkoutStage==='scanning')mesh.position.copy(home)}})}
+   }
+   return
+  }
+  if(this.pendingPayment){const shopper=this.pendingPayment;this.pendingPayment=undefined;if(shopper.checkoutStage==='payment'&&!shopper.checkoutSettled)this.takeCustomerPayment();return}
+  for(const hit of this.raycast(nx,ny)){const pay=this.findPaymentMesh(hit.object);if(pay&&pay.checkoutStage==='payment'&&!pay.checkoutSettled){this.takeCustomerPayment();return}}
+ }
+ private updateCheckoutVisuals():void{
+  for(const [lane,drawer] of this.cashDrawers){const base=drawer.userData.basePos??(drawer.userData.basePos=drawer.position.clone());const open=this.drawerOpen.get(lane)??0;drawer.position.z=base.z-open*.42;drawer.position.y=base.y+open*.04}
+  if(this.lastApproval&&this.t>this.lastApproval.until){this.lastApproval=undefined;this.publish()}
+ }
+ private makeStoreStairs():void{
+  const group=buildStairs(true);group.position.set(FIRST_FLOOR.groundStair.x+.5,0,FIRST_FLOOR.groundStair.z);this.scene.add(group);this.stairsGroup=group
+ }
+ private ensureFirstFloor():void{
+  if(this.firstFloor)return
+  const built=buildFirstFloor();this.firstFloor=built.group;this.upstairsObstacles=built.obstacles;this.scene.add(built.group);built.group.visible=false
+ }
+ private setStairLock(locked:boolean):void{
+  if(!this.stairsGroup)return
+  const barrier=this.stairsGroup.getObjectByName('stair-barrier');if(barrier)barrier.visible=locked
+  const chain=this.stairsGroup.getObjectByName('stair-chain');if(chain)chain.visible=locked
+ }
+ unlockFirstFloor():boolean{
+  if(this.firstFloorUnlocked)return true
+  if(this.xp<FIRST_FLOOR.xp||this.cash<FIRST_FLOOR.cost){this.toast(`First floor locked. Needs ${FIRST_FLOOR.xp} XP and ₹${FIRST_FLOOR.cost.toLocaleString('en-IN')} (you have ${Math.floor(this.xp)} XP and ₹${this.cash.toLocaleString('en-IN')}).`);this.publish();return false}
+  this.cash-=FIRST_FLOOR.cost;this.dayCosts+=FIRST_FLOOR.cost;this.firstFloorUnlocked=true;this.ensureFirstFloor();this.setStairLock(false);this.audio.play('win');this.persistGameState();this.toast(`First floor unlocked! ₹${FIRST_FLOOR.cost.toLocaleString('en-IN')} paid. Use the stairs to go up.`);this.publish();return true
+ }
+ private useStairs():void{if(!this.firstFloorUnlocked){this.unlockFirstFloor();return}this.enterFirstFloor()}
+ private enterFirstFloor():void{this.ensureFirstFloor();this.upstairs=true;this.inHouse=false;this.houseGroup.visible=false;if(this.firstFloor)this.firstFloor.visible=true;this.player.set(FIRST_FLOOR.topStair.x+.5,0,FIRST_FLOOR.topStair.z+.4);this.yaw=Math.PI/2;this.avatarYaw=-Math.PI/2;this.pitch=-.04;this.moveVelocity.set(0,0,0);this.cameraReady=false;this.audio.play('pickup');this.toast('Welcome to the first floor showroom.');this.publish()}
+ private exitFirstFloor():void{this.upstairs=false;if(this.firstFloor)this.firstFloor.visible=false;this.player.set(FIRST_FLOOR.groundStair.x+1.2,0,FIRST_FLOOR.groundStair.z);this.yaw=Math.PI/2;this.avatarYaw=-Math.PI/2;this.pitch=-.04;this.moveVelocity.set(0,0,0);this.cameraReady=false;this.toast('Back on the market floor.');this.publish()}
+ private interactUpstairs():void{if(Math.hypot(this.player.x-FIRST_FLOOR.topStair.x,this.player.z-FIRST_FLOOR.topStair.z)<2.4){this.exitFirstFloor();return}this.toast('First floor showroom · home and lifestyle displays. Use the stairs to go down.')}
+ private updateUpstairsShopper(c:Shopper,dt:number):void{
+  c.upstairsTimer=(c.upstairsTimer??0)+dt
+  const goal=c.upstairsGoal??new THREE.Vector3(FIRST_FLOOR.centerX,0,0),dx=goal.x-c.root.position.x,dz=goal.z-c.root.position.z,dist=Math.hypot(dx,dz)
+  if(dist>.25){const step=Math.min(dist,.95*dt);c.root.position.x+=dx/dist*step;c.root.position.z+=dz/dist*step;c.root.rotation.y=Math.atan2(dx,dz);c.animationTime+=dt*4.2;for(let i=0;i<2;i++){c.arms[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.34;c.legs[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.42}}
+  else{c.timer-=dt;for(const limb of c.legs)limb.rotation.x*=.75;for(const arm of c.arms)arm.rotation.x*=.75;if(c.timer<=0){c.timer=.9+Math.random()*1.8;c.upstairsGoal=new THREE.Vector3(23.0+Math.random()*5.5,0,-8+Math.random()*15.5);c.root.rotation.y=Math.atan2(c.upstairsGoal.x-c.root.position.x,c.upstairsGoal.z-c.root.position.z)}}
+  const back=Math.hypot(c.root.position.x-FIRST_FLOOR.topStair.x,c.root.position.z-FIRST_FLOOR.topStair.z)<1.25
+  if((c.upstairsTimer>4.2&&back)||c.upstairsTimer>9.5){
+   c.phase='queue';c.queueTimer=0;c.timer=this.cashierSeconds>0?Math.max(2,8-this.staff*1.6):999;c.root.position.set(FIRST_FLOOR.groundStair.x+1.4,0,FIRST_FLOOR.groundStair.z+.2);c.target.set(FIRST_FLOOR.groundStair.x+1.4,0,FIRST_FLOOR.groundStair.z+.2);c.path=[];c.velocity.set(0,0,0);this.refreshQueuePositions();if(!this.activeCustomer)this.activeCustomer=c
+  }
+ }
  private makeCashierMesh():THREE.Group{const root=new THREE.Group(),shirt=mat('#176b5d',.58),apron=mat('#e9b84e',.42),skin=mat('#bd825c'),hair=mat('#292421'),pants=mat('#34434a'),dark=mat('#243b38');const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.42,4,12),shirt);torso.position.y=1.03;torso.castShadow=true;root.add(torso);const apronFront=new THREE.Mesh(new THREE.BoxGeometry(.38,.52,.055),apron);apronFront.position.set(0,.91,.235);root.add(apronFront);const neck=new THREE.Mesh(new THREE.CylinderGeometry(.08,.09,.14,10),skin);neck.position.y=1.36;root.add(neck);const head=new THREE.Mesh(new THREE.SphereGeometry(.225,16,12),skin);head.position.y=1.59;head.castShadow=true;root.add(head);const cap=new THREE.Mesh(new THREE.SphereGeometry(.23,14,10),hair);cap.scale.y=.44;cap.position.set(0,1.73,-.02);root.add(cap);for(const x of [-.075,.075]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.022,8,6),dark);eye.position.set(x,1.61,.20);root.add(eye)}const badge=new THREE.Mesh(new THREE.BoxGeometry(.14,.12,.025),mat('#fff5d4'));badge.position.set(.11,1.16,.27);root.add(badge);for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.32,1.19,0);const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.08,.28,3,9),shirt);sleeve.position.y=-.2;sleeve.rotation.z=side*.12;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),skin);hand.position.set(0,-.42,.035);arm.add(hand);root.add(arm);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.34,3,10),pants);leg.position.set(side*.14,.34,0);root.add(leg);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.15,.09,.25),dark);shoe.position.set(side*.14,.07,.06);root.add(shoe)}root.position.set(-3.4,0,6.08);root.userData.role='cashier';return root}
  private sign(title:string,sub:string,x:number,y:number,z:number,w:number,color:string,rotation=0):void{const c=document.createElement('canvas');c.width=768;c.height=256;const ctx=c.getContext('2d')!;ctx.fillStyle=color;ctx.fillRect(0,0,768,256);ctx.fillStyle='#fff8e9';ctx.font='bold 56px system-ui';ctx.textAlign='center';ctx.fillText(title,384,105,730);ctx.font='30px system-ui';ctx.fillText(sub,384,184,730);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;const m=new THREE.MeshBasicMaterial({map:tex,toneMapped:false,side:THREE.DoubleSide});const sign=new THREE.Mesh(new THREE.PlaneGeometry(w,Math.max(.9,w/3)),m);sign.position.set(x,y,z);sign.rotation.y=rotation;this.scene.add(sign)}
  private makeAvatar():void{const shirt=mat('#155f53'),skin=mat('#bb815e'),hair=mat('#292421'),pants=mat('#39433f');const body=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.42,4,10),shirt);body.position.y=1.02;body.castShadow=true;this.playerMesh.add(body);const neck=new THREE.Mesh(new THREE.CylinderGeometry(.08,.09,.15,10),skin);neck.position.y=1.38;this.playerMesh.add(neck);const head=new THREE.Mesh(new THREE.SphereGeometry(.22,14,12),skin);head.position.y=1.57;head.castShadow=true;this.playerMesh.add(head);const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.225,12,8),hair);hairCap.scale.y=.45;hairCap.position.set(0,1.72,-.015);this.playerMesh.add(hairCap);for(const x of [-.075,.075]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.022,8,6),mat('#252525'));eye.position.set(x,1.59,.198);this.playerMesh.add(eye)}const badge=box(.12,.16,.025,'#f0bd4d');badge.position.set(0,1.14,.27);this.playerMesh.add(badge);for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.31,1.2,0);const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.28,3,8),shirt);sleeve.position.y=-.21;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),skin);hand.position.y=-.43;arm.add(hand);this.playerMesh.add(arm);this.fallbackArms.push(arm);const leg=new THREE.Group();leg.position.set(side*.13,.64,0);const trouser=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.28,3,8),pants);trouser.position.y=-.2;leg.add(trouser);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.16,.09,.26),mat('#342d2a'));shoe.position.set(0,-.4,.06);leg.add(shoe);this.playerMesh.add(leg);this.fallbackLegs.push(leg)}this.scene.add(this.playerMesh)}
