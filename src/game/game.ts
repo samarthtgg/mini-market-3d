@@ -7,7 +7,7 @@ import { CityLife } from './city'
 import { buildShopperModel } from './shopper-look'
 import { bakeStaticGroup } from './geometry-bake'
 import { FIRST_FLOOR, buildFirstFloor, buildStairs } from './first-floor'
-import { LAUNCH_EVENT, PARKING, PARKING_CAPACITY, PARKING_EVENT, PARKING_UPGRADE_COST, PETROL, SECURITY, buildCarMesh, buildLoadingDock, buildParkingLot, buildPetrolPump, buildTankerMesh, buildVanMesh, cartonPrice, paintFuelGauge, paintParkingSign, randomCarColor, supplierById, type BoardTexture, type SupplierId } from './ventures'
+import { LAUNCH_EVENT, PARKING, PARKING_CAPACITY, PARKING_EVENT, PARKING_UPGRADE_COST, PETROL, SECURITY, USER_GRANT, buildCarMesh, buildLoadingDock, buildParkingLot, buildPetrolPump, buildTankerMesh, buildVanMesh, cartonPrice, paintFuelGauge, paintParkingSign, randomCarColor, supplierById, type BoardTexture, type SupplierId } from './ventures'
 import type { Audio } from '../engine/audio'
 import type { Input } from '../engine/input'
 import type { Renderer } from '../engine/renderer'
@@ -131,6 +131,7 @@ export class Game {
   this.firstPersonCarryRig.name='firstPersonCarryRig';this.firstPersonCarryRig.position.set(.02,-.28,-1.35);this.camera.add(this.firstPersonCarryRig); this.makeStore(); this.restoreGame(loadGameSave(this.storage)); this.updateDayNight(0,true); this.makeShopStatusBoard(); this.makeSupplierComputer();   this.makeDeliveryPoint();
   this.makeVentures();
   if(this.parkingLevel>=3&&this.claimParkingEvent()){this.persistGameState();this.toast(`Parking grand opening event: +₹${PARKING_EVENT.amount.toLocaleString('en-IN')} added to your cash. It lasts 10 minutes.`)}
+  this.grantUserCash();
   this.makeAvatar();
   // Bake the static store shell and street furniture to cut draw calls. Groups stay separate so
   // fixtures, shoppers, doors, signs with live screens and effects keep animating.
@@ -2051,6 +2052,12 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   if(result.grant>0){this.cash+=result.grant;try{this.storage.setItem(LAUNCH_EVENT.key,JSON.stringify(result.state))}catch{}
    this.launchEvent={endsAt:result.state.endsAt,amount:result.grant,active:true};return true}
   this.launchEvent={endsAt:result.state.endsAt,amount:LAUNCH_EVENT.amount,active:result.state.endsAt>now};return false
+ }
+ private grantUserCash():void{
+  if(!this.storage)return
+  const now=Date.now();let raw:string|null=null;try{raw=this.storage.getItem(USER_GRANT.key)}catch{}
+  const result=startCashGrantEvent(raw,now,USER_GRANT.amount)
+  if(result.grant>0){this.cash+=result.grant;try{this.storage.setItem(USER_GRANT.key,JSON.stringify(result.state))}catch{};this.persistGameState();this.toast(`Cash gift: +₹${result.grant.toLocaleString('en-IN')} added to your account.`)}
  }
  private claimParkingEvent():boolean{
   if(!this.storage)return false
