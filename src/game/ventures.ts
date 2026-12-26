@@ -41,6 +41,7 @@ export const PETROL = {
 } as const
 export const SECURITY = { guardCost: 500, cctvCatchChance: 0.65 } as const
 export const LAUNCH_EVENT = { amount: 10000, seconds: 600, key: 'marketday.petrol.launch.v1' } as const
+export const PARKING_EVENT = { amount: 20000, seconds: 600, key: 'marketday.parking.event20k.v1' } as const
 
 export type BoardTexture = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture }
 

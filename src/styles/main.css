@@ -155,3 +155,4 @@
 .supplier-picker select{width:100%;padding:9px 10px;border:1px solid #cdd8c8;border-radius:9px;background:#fffdf6;font:700 12px inherit;color:#173c37}
 .supplier-picker .express-toggle{display:flex;align-items:center;gap:8px;font-weight:600;color:#3d5248}
 .event-banner.launch{top:120px;background:linear-gradient(135deg,#8a1f1a,#b3261e);border-color:#ffd08a88;color:#fff3cf}
+.event-banner.parking{top:156px;background:linear-gradient(135deg,#6f5210,#a3771b);border-color:#ffe08a88;color:#fff3cf}
