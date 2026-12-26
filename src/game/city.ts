@@ -374,8 +374,8 @@ export class CityLife {
         const cx = cursor + w / 2
         cursor += w + 0.7 + random() * 1.6
         if (Math.abs(cx) < row.minAbsX) continue
-        // Keep the customer parking lot clear: no back-row houses on the parking side.
-        if (row.frontZ === 23.9 && cx > 0) continue
+        // Keep the frontage clear for the customer parking lot (right) and the big petrol pump (left).
+        if (row.frontZ === 23.9) continue
 
         const tall = random() < row.tallChance
         const h = tall ? 5.0 + random() * 1.3 : 2.9 + random() * 1.1
@@ -462,6 +462,7 @@ export class CityLife {
     for (const side of [-1, 1]) {
       for (let x = 26; x <= 82; x += 8) {
         if (side > 0 && x >= 16 && x <= 35) continue
+        if (side < 0 && x >= 16 && x <= 52) continue
         spots.push([side * x, 25.55])
       }
       for (let x = 22; x <= 82; x += 8) {

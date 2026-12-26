@@ -30,13 +30,15 @@ describe('delivery carton save data', () => {
 
   it('rejects negative carton quantities and clamps out-of-world positions', () => {
     const data = baseSave()
-    data.player.z = 40
+    data.player.x = 500
+    data.player.z = 500
     data.carrying.qty = -1
     data.dropped[0].qty = -1
 
     const save = parseGameSave(JSON.stringify(data))
 
-    expect(save?.player.z).toBe(23.2)
+    expect(save?.player.x).toBe(80)
+    expect(save?.player.z).toBe(70)
     expect(save?.carrying).toBeNull()
     expect(save?.dropped).toEqual([])
   })

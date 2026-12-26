@@ -15,6 +15,7 @@ export type GameSave = {
   cctvOn?: boolean
   inventoryLoss?: number
   parkingLevel?: number
+  pumpDisabled?: string[]
   revenue: number
   served: number
   level: number
@@ -33,7 +34,6 @@ export type GameSave = {
 }
 
 export const GAME_SAVE_KEY = 'marketday.game.v1'
-const PARKING_SAVE = { maxX: 34.5, maxZ: 26.2 }
 const finite = (value: unknown, fallback = 0): number => typeof value === 'number' && Number.isFinite(value) ? value : fallback
 const integer = (value: unknown, fallback = 0): number => Math.max(0, Math.floor(finite(value, fallback)))
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -45,10 +45,8 @@ export function parseGameSave(raw: string | null): GameSave | null {
     const data: unknown = JSON.parse(raw)
     if (!record(data) || data.version !== 1 || !record(data.player)) return null
     const player = data.player
-    const rawX = finite(player.x), rawZ = finite(player.z, 9)
-    const parkingBand = rawZ >= 13.6 && rawZ <= PARKING_SAVE.maxZ
-    const playerX = Math.max(-14, Math.min(parkingBand ? PARKING_SAVE.maxX : 14, rawX))
-    const playerZ = Math.max(-13.5, Math.min(playerX > 14 ? PARKING_SAVE.maxZ : 23.2, rawZ))
+    const playerX = Math.max(-80, Math.min(80, finite(player.x)))
+    const playerZ = Math.max(-25, Math.min(70, finite(player.z, 9)))
     const house = record(data.house) ? data.house : undefined
     const needs = record(data.needs) ? data.needs : undefined
     const list = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(record).slice(0, 200) : []
@@ -67,6 +65,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       cctvOn: data.cctvOn === true,
       inventoryLoss: integer(data.inventoryLoss),
       parkingLevel: Math.max(1, Math.min(3, integer(data.parkingLevel, 1))),
+      pumpDisabled: Array.isArray(data.pumpDisabled) ? data.pumpDisabled.filter((id): id is string => typeof id === 'string').slice(0, 12) : [],
       revenue: integer(data.revenue),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),
