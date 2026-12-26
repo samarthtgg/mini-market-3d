@@ -8,6 +8,7 @@ import { ITEMS_PER_CARTON, MAX_ORDER_CARTONS } from './game/catalog'
 import { TouchControls } from './ui/touch'
 import { normalizePaymentInput } from './ui/payment'
 import { productPhoto } from './ui/product-photo'
+import { cartonPrice, supplierById, type SupplierId } from './game/ventures'
 
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -23,10 +24,10 @@ async function boot(): Promise<void> {
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
   <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><button data-act="install" id="installApp" class="install-app hidden">INSTALL AS AN APP</button><small>Android: install from Chrome’s menu or use the install button when it appears.</small><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop · V fridge</small><small>Cross the road to your house: stock its fridge and shelf, eat, drink, wash and sleep to skip the night.</small></div></section>
   <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats" aria-label="Store stats"><span class="stat-card stat-cash"><small>CASH</small><b><i>₹</i><strong id="cash">250</strong></b></span><span class="stat-card"><small>SALES</small><b><i>₹</i><strong id="revenue">0</strong></b></span><span class="stat-card"><small>GUESTS</small><b><strong id="served">0</strong></b></span><span class="stat-card"><small>STORE LVL</small><b><strong id="level">1</strong></b></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button><div class="needs" id="needs" aria-label="Your needs"><div class="need" data-need="hunger" title="Hunger"><span class="need-icon" aria-hidden="true">🍚</span><div class="need-track"><i id="need-hunger"></i></div></div><div class="need" data-need="thirst" title="Thirst"><span class="need-icon" aria-hidden="true">💧</span><div class="need-track"><i id="need-thirst"></i></div></div><div class="need" data-need="energy" title="Energy"><span class="need-icon" aria-hidden="true">⚡</span><div class="need-track"><i id="need-energy"></i></div></div><div class="need" data-need="hygiene" title="Hygiene"><span class="need-icon" aria-hidden="true">🧼</span><div class="need-track"><i id="need-hygiene"></i></div></div></div></header>
-  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div><div class="event-banner hidden" id="cashEvent" role="status"></div>
+  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div><div class="event-banner hidden" id="cashEvent" role="status"></div><div class="event-banner launch hidden" id="launchEvent" role="status"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="fridge" id="fridgeAction" class="hidden">OPEN FRIDGE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button><button data-act="camera" class="camera-touch" aria-label="Switch camera view">FIRST PERSON</button></div></div>
-  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><div class="cashier-shift" id="cleanerShift" aria-live="polite">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="cleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><div class="first-floor-card"><h3>Second floor</h3><p id="firstFloorStatus">Door locked · needs ₹5,000 permit</p><button data-act="unlockFirstFloor" id="unlockFirstFloor">Get permit · ₹5,000</button></div><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
-  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><div class="cashier-shift" id="cleanerShift" aria-live="polite">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="cleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><div class="first-floor-card"><h3>Second floor</h3><p id="firstFloorStatus">Door locked · needs ₹5,000 permit</p><button data-act="unlockFirstFloor" id="unlockFirstFloor">Get permit · ₹5,000</button></div><div class="venture-card"><h3>Parking lot</h3><p id="parkingStatus">Loading…</p><button data-act="expandParking" id="parkingExpand">Expand parking · ₹1,500</button></div><div class="venture-card"><h3>Security</h3><p id="securityStatus">Loading…</p><button data-act="toggleCctv" id="cctvToggle">CCTV monitoring OFF</button><button data-act="hireGuard" id="guardRent"><span>Rent security guard · 1 hour</span><b>₹500</b></button></div><div class="venture-card"><h3>Petrol pump</h3><p id="petrolStatus">Loading…</p><button data-act="unlockPetrol" id="petrolUnlock">Unlock petrol pump · ₹6,000</button><div id="petrolControls" class="hidden"><button data-act="orderFuel" data-litres="100" id="fuelOrder100">Order tanker · 100 L · ₹6,800</button><button data-act="orderFuel" data-litres="500" id="fuelOrder500">Order tanker · 500 L · ₹34,000</button><button data-act="hirePumpStaff" id="pumpStaffRent">Rent pump attendant · 1 hour · ₹1,200</button></div></div><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="supplier-picker"><label><span>Supplier</span><select id="supplierSelect"><option value="local">Local supplier · base price · 30 s van</option><option value="wholesale">Wholesale depot · 15% cheaper · 75 s van</option><option value="premium">Premium distributor · 20% higher · 12 s van</option></select></label><label class="express-toggle"><input type="checkbox" id="expressOrder"><span>Express van · +10% price · arrives at once</span></label></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
   <section class="day-report hidden" id="dayReport" aria-live="polite"><p class="eyebrow">DAY-END REPORT</p><h2 id="dayReportTitle">Day 1</h2><div class="day-report-rows"><div><span>Sales</span><b id="dayReportSales">₹0</b></div><div><span>Costs</span><b id="dayReportCosts">₹0</b></div><div id="dayReportProfitRow"><span>Profit</span><b id="dayReportProfit">₹0</b></div><div><span>Lost shoppers</span><b id="dayReportLost">0</b></div></div><button data-act="closeDayReport">Continue trading</button></section>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
   <section class="settings hidden"><button data-act="settingsClose" aria-label="Close settings">×</button><h2>Settings</h2><div class="day-ledger"><div class="day-ledger-top"><b id="dayCounter">DAY 1</b><span id="dayClock">06:00</span></div><span id="electricityStatus">Electricity ₹10 / day</span><span id="cleanlinessStatus">Waste: 0 · Store clean</span></div><div class="settings-controls"><label class="setting-row"><span>Music</span><input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Sound effects</span><input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Camera-look sensitivity</span><output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label class="setting-row"><span>Graphics quality</span><select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label></div><button data-act="settingsClose">Done</button></section>`
@@ -75,6 +76,8 @@ async function boot(): Promise<void> {
   let checkoutWasVisible = false
   let catalogCategory = 'All'
   let catalogQuery = ''
+  let supplierId: SupplierId = 'local'
+  let expressOrder = false
   const pricingTiers = ['loss', 'maintain', 'profit', 'very-high'] as const
   const pricingLabels = ['Loss', 'Maintain', 'Profit', 'Very High']
 
@@ -113,7 +116,7 @@ async function boot(): Promise<void> {
       const carriedUnits = state.carrying?.id === product.id ? state.carrying.qty : 0
       const incomingUnits = pendingUnits + carriedUnits
       const incomingCartons = state.deliveries.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + state.dropped.filter(delivery => delivery.id === product.id && delivery.qty > 0).length + (state.carrying?.id === product.id && state.carrying.qty > 0 ? 1 : 0)
-      const cartonCost = product.cost * ITEMS_PER_CARTON
+      const cartonCost = cartonPrice(product.cost, supplierId, expressOrder)
       const initialCartons = 1
       const requiredFixture = product.category === 'Chilled' || product.category === 'Drinks' ? 'fridge' : product.category === 'Produce' ? 'produce' : product.category === 'Accessories' ? 'hatstand' : null
       const missingFixture = requiredFixture && !(state.fixtures.find(fixture => fixture.id === requiredFixture)?.placed)
@@ -133,6 +136,7 @@ async function boot(): Promise<void> {
   }
 
   const cashEventBanner = root.querySelector<HTMLElement>('#cashEvent')!
+  const launchEventBanner = root.querySelector<HTMLElement>('#launchEvent')!
   const renderCashEvent = () => {
     const event = snap?.cashEvent
     if (!event?.active) { cashEventBanner.classList.add('hidden'); return }
@@ -141,6 +145,15 @@ async function boot(): Promise<void> {
     const text = `CASH EVENT · +₹${event.amount.toLocaleString('en-IN')} · ${formatLease(remaining)} left`
     if (cashEventBanner.textContent !== text) cashEventBanner.textContent = text
     cashEventBanner.classList.remove('hidden')
+  }
+  const renderLaunchEvent = () => {
+    const event = snap?.launchEvent
+    if (!event?.active) { launchEventBanner.classList.add('hidden'); return }
+    const remaining = Math.max(0, Math.ceil((event.endsAt - Date.now()) / 1000))
+    if (remaining <= 0) { game?.checkCashEvent(); if (!snap?.launchEvent?.active) { launchEventBanner.classList.add('hidden'); return } }
+    const text = `PETROL PUMP LAUNCH EVENT · +₹${event.amount.toLocaleString('en-IN')} · ${formatLease(remaining)} left`
+    if (launchEventBanner.textContent !== text) launchEventBanner.textContent = text
+    launchEventBanner.classList.remove('hidden')
   }
   const update = (state: Snapshot) => {
     snap = state
@@ -171,6 +184,43 @@ async function boot(): Promise<void> {
     setText('#level', String(state.level))
     setText('#firstFloorStatus', state.firstFloorUnlocked ? (state.upstairs ? 'Permit active · you are on the second floor showroom' : 'Permit active · door open — walk up the stairs in the market corner') : `Door closed · needs ₹5,000 permit (you have ₹${state.cash.toLocaleString('en-IN')})`)
     { const unlockButton = q<HTMLButtonElement>('#unlockFirstFloor'); const canUnlock = state.cash >= 5000; const unlockLabel = state.firstFloorUnlocked ? 'Second floor door open' : canUnlock ? 'Get permit · ₹5,000' : 'Need ₹5,000'; unlockButton.disabled = state.firstFloorUnlocked || !canUnlock; if (unlockButton.textContent !== unlockLabel) unlockButton.textContent = unlockLabel }
+    const security = state.security
+    const cctvButton = q<HTMLButtonElement>('#cctvToggle')
+    const cctvLabel = security.cctvOn ? 'CCTV monitoring ON · tap to turn off' : 'CCTV monitoring OFF · tap to turn on'
+    if (cctvButton.textContent !== cctvLabel) cctvButton.textContent = cctvLabel
+    setText('#securityStatus', `Inventory loss: ${security.inventoryLoss} item(s) · ${security.thiefActive ? 'Suspicious shopper inside! ' : ''}${security.guardSeconds > 0 ? `Guard on shift ${formatLease(security.guardSeconds)}` : 'No guard on shift'}`)
+    const guardRent = q<HTMLButtonElement>('#guardRent')
+    const guardActive = security.guardSeconds > 0
+    guardRent.disabled = guardActive || state.cash < 500
+    const guardLabel = guardActive ? 'Guard currently on shift' : 'Rent security guard · 1 hour'
+    if (guardRent.querySelector('span')!.textContent !== guardLabel) guardRent.querySelector('span')!.textContent = guardLabel
+    const guardBadge = guardActive ? 'ACTIVE' : '₹500'
+    if (guardRent.querySelector('b')!.textContent !== guardBadge) guardRent.querySelector('b')!.textContent = guardBadge
+    const parking = state.parking
+    setText('#parkingStatus', `Level ${parking.level} · ${parking.parked} / ${parking.spaces} spaces in use · when the lot is full no new cars drive in`)
+    const parkingButton = q<HTMLButtonElement>('#parkingExpand')
+    const parkingMaxed = parking.level >= 3
+    parkingButton.disabled = parkingMaxed || state.cash < parking.upgradeCost
+    const parkingLabel = parkingMaxed ? 'Parking lot is full size' : `Expand parking · ₹${parking.upgradeCost.toLocaleString('en-IN')}`
+    if (parkingButton.textContent !== parkingLabel) parkingButton.textContent = parkingLabel
+    const petrol = state.petrol
+    const petrolText = !petrol.unlocked ? 'Locked · unlock the petrol pump for ₹6,000. A ₹10,000 launch event starts at once.' : `Fuel tank: ${petrol.fuel} / ${petrol.capacity} L · Sell ₹${petrol.pricePerLitre}/L · Buy ₹${petrol.costPerLitre}/L · Car wash ₹${petrol.washPrice} · ${petrol.attendantSeconds > 0 ? `Attendant on shift ${formatLease(petrol.attendantSeconds)}` : 'Rent an attendant to start sales'}${petrol.tankerLitres > 0 ? ` · ${petrol.tankerLitres} L tanker arriving` : ''}`
+    setText('#petrolStatus', petrolText)
+    const petrolUnlock = q<HTMLButtonElement>('#petrolUnlock')
+    petrolUnlock.classList.toggle('hidden', petrol.unlocked)
+    petrolUnlock.disabled = state.cash < 6000
+    const petrolUnlockLabel = state.cash >= 6000 ? 'Unlock petrol pump · ₹6,000' : 'Need ₹6,000 to unlock'
+    if (petrolUnlock.textContent !== petrolUnlockLabel) petrolUnlock.textContent = petrolUnlockLabel
+    q<HTMLElement>('#petrolControls').classList.toggle('hidden', !petrol.unlocked)
+    const fuel100 = q<HTMLButtonElement>('#fuelOrder100')
+    const fuel500 = q<HTMLButtonElement>('#fuelOrder500')
+    fuel100.disabled = !!petrol.tankerLitres || state.cash < 100 * petrol.costPerLitre
+    fuel500.disabled = !!petrol.tankerLitres || state.cash < 500 * petrol.costPerLitre
+    const pumpStaff = q<HTMLButtonElement>('#pumpStaffRent')
+    const pumpStaffActive = petrol.attendantSeconds > 0
+    pumpStaff.disabled = pumpStaffActive || state.cash < 1200
+    const pumpStaffLabel = pumpStaffActive ? 'Attendant currently on shift' : 'Rent pump attendant · 1 hour · ₹1,200'
+    if (pumpStaff.textContent !== pumpStaffLabel) pumpStaff.textContent = pumpStaffLabel
     const cleanerShift = q<HTMLElement>('#cleanerShift')
     const cleanerRent = q<HTMLButtonElement>('#cleanerRent')
     const cleanerActive = state.cleanerSeconds > 0
@@ -195,6 +245,7 @@ async function boot(): Promise<void> {
       }
     }
     renderCashEvent()
+    renderLaunchEvent()
     for (const cameraButton of root.querySelectorAll<HTMLButtonElement>('[data-act="camera"]')) cameraButton.textContent = state.camera === 'third' ? 'FIRST PERSON' : 'THIRD PERSON'
     const shopToggle = q<HTMLButtonElement>('[data-act="shopToggle"]')
     shopToggle.textContent = state.shopOpen ? 'CLOSE' : 'OPEN'
@@ -327,7 +378,7 @@ async function boot(): Promise<void> {
     const carriedName = state.carrying ? state.stock.find(product => product.id === state.carrying?.id)?.name : undefined
     const fixtureCarry = state.fixtures.find(fixture => fixture.id === state.carryingFixture)?.name
     const carriedDescription = state.carrying?.qty === 0 ? 'Holding an empty carton — return it to the green outside bin.' : carriedName ? `Carrying one ${carriedName} carton · ${state.carrying!.qty} of ${ITEMS_PER_CARTON} items left.` : undefined
-    setText('#deliveryStatus', `${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`)
+    setText('#deliveryStatus', `${state.orders.length ? `${state.orders.reduce((sum, order) => sum + order.cartons, 0)} carton(s) on the way · next van from ${supplierById(state.orders[0].supplier).name} in ${state.orders[0].eta}s. ` : ''}${deliveryCount} carton${deliveryCount === 1 ? '' : 's'} (${deliveryUnits} items) waiting on the outdoor supplier pallet. ${state.dropped.length ? `${state.dropped.length} dropped carton(s) to recover. ` : ''}${carriedDescription ?? (fixtureCarry ? `Carrying ${fixtureCarry} — position it anywhere with a clear preview.` : 'Collect a carton, open it at a matching display, then recycle the empty box outside.')}`)
     const carryAction = root.querySelector<HTMLButtonElement>('#carryAction')!
     carryAction.classList.toggle('hidden', !state.carrying && !state.carryingFixture)
     carryAction.textContent = state.carrying?.qty === 0 ? 'DROP CARTON' : state.carryingFixture === 'decoration' ? 'DISCARD DECOR' : 'THROW'
@@ -407,12 +458,18 @@ async function boot(): Promise<void> {
       }
       case 'close': root.querySelector('#panel')!.classList.add('hidden'); break
       case 'computerClose': game?.closeComputer(); break
-      case 'orderDelivery': { const card = button.closest<HTMLElement>('.product-card'); const cartons = Number(card?.querySelector<HTMLInputElement>('[data-order-cartons]')?.value); game?.orderDelivery(button.dataset.id ?? '', cartons); break }
+      case 'orderDelivery': { const card = button.closest<HTMLElement>('.product-card'); const cartons = Number(card?.querySelector<HTMLInputElement>('[data-order-cartons]')?.value); game?.orderDelivery(button.dataset.id ?? '', cartons, { supplier: supplierId, express: expressOrder }); break }
       case 'buyFixture': game?.buyFixture(button.dataset.id ?? ''); break
       case 'buyDecoration': game?.buyDecoration(button.dataset.id ?? ''); break
       case 'hire': game?.hire(); break
       case 'hireCleaner': game?.hireCleaner(); break
       case 'unlockFirstFloor': game?.unlockFirstFloor(); break
+      case 'expandParking': game?.expandParking(); break
+      case 'toggleCctv': game?.toggleCctv(); break
+      case 'hireGuard': game?.hireGuard(); break
+      case 'unlockPetrol': game?.unlockPetrol(); break
+      case 'orderFuel': game?.orderFuel(Number(button.dataset.litres)); break
+      case 'hirePumpStaff': game?.hirePumpStaff(); break
       case 'cashierClose': game?.closeCashierView(); break
       case 'expand': game?.expand(); break
       case 'title': input.unlockPointer(); openTitle(); break
@@ -442,6 +499,8 @@ async function boot(): Promise<void> {
   root.addEventListener('input', event => {
     const element = event.target as HTMLInputElement
     if (element.id === 'paymentAmount') { const cursor = element.selectionStart ?? element.value.length; const before = element.value.slice(0, cursor); element.value = normalizePaymentInput(element.value); const nextCursor = normalizePaymentInput(before).length; element.setSelectionRange(nextCursor, nextCursor); game?.setCardEntry(element.value, false); const display = root.querySelector<HTMLElement>('.pos-terminal b'); if (display) display.textContent = `₹${element.value || '0.00'}`; return }
+    if (element.id === 'supplierSelect') { supplierId = element.value as SupplierId; if (snap) renderCatalog(snap); return }
+    if (element.id === 'expressOrder') { expressOrder = element.checked; if (snap) renderCatalog(snap); return }
     if (element.id === 'catalogSearch') { catalogQuery = element.value; if (snap) renderCatalog(snap); return }
     if (element.dataset.orderCartons) { const card = element.closest<HTMLElement>('.product-card'); const button = card?.querySelector<HTMLButtonElement>('[data-act="orderDelivery"]'); if (button) { const maximum = Number(button.dataset.max); const value = Number(element.value); const valid = Number.isSafeInteger(value) && value >= 1 && value <= maximum; const cartons = valid ? value : 0; const cost = cartons * Number(button.dataset.cartonCost); const cash = Number(button.dataset.cash); button.textContent = valid ? `Order ${cartons} box${cartons === 1 ? '' : 'es'} · ₹${cost}` : `Enter 1–${maximum} whole boxes`; button.disabled = !valid || button.dataset.fixtureBlocked === 'true'; const feedback = card?.querySelector<HTMLElement>('[data-order-feedback]'); if (feedback) feedback.textContent = !valid ? `Enter a whole-number box count from 1 to ${maximum}.` : cost > cash ? `Total ₹${cost}; ₹${cost - cash} short. No partial order will be placed.` : `Total ₹${cost}; balance after order ₹${cash - cost}.` } return }
     if (element.dataset.priceId) { const tier = pricingTiers[Number(element.value)]; game?.setPriceTier(element.dataset.priceId, tier); const row=element.closest('.pricing-row'); const label=row?.querySelector<HTMLElement>('.tier-label'); if(label)label.textContent=pricingLabels[Number(element.value)]; return }
@@ -468,7 +527,7 @@ async function boot(): Promise<void> {
   })
   loop = new GameLoop({ beforeFrame: dt => input.update(dt), step: dt => game?.step(dt), render: (alpha, dt) => game?.render(alpha, dt) })
   loop.start()
-  window.setInterval(renderCashEvent, 500)
+  window.setInterval(() => { renderCashEvent(); renderLaunchEvent() }, 500)
   new TouchControls(root, input, () => game?.mode === 'playing')
   window.setTimeout(() => { root.querySelector('.boot')?.classList.add('hidden'); show('.title') }, 600)
   ;(window as any).__game = { game, input, save, renderer, loop, get snapshot() { return snap } }

@@ -140,3 +140,18 @@
 /* 10-minute cash event banner */
 .event-banner{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:45;max-width:94vw;padding:7px 14px;border-radius:999px;border:1px solid #ffe08a66;background:linear-gradient(135deg,#176b58,#0e4d40);color:#ffe9a8;font:800 12px Outfit;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 22px #0a241f66;pointer-events:none}
 @media(max-width:700px){.event-banner{top:74px;font-size:11px;padding:6px 11px}}
+
+/* Side ventures: parking lot, security, petrol pump */
+.venture-card{margin-top:14px;padding:12px;border-radius:12px;background:#eef2e8}
+.venture-card h3{margin:0 0 6px}
+.venture-card p{margin:0 0 8px;font-size:12px;color:#55655d;line-height:1.45}
+.venture-card button{display:block;width:100%;margin:6px 0 0;padding:11px 12px;border-radius:10px;background:#e8eee1;text-align:left;font:800 12px Outfit;color:#173c37}
+.venture-card button:disabled{opacity:.6;cursor:not-allowed}
+.venture-card #cctvToggle{background:#dff0e4}
+.venture-card #petrolUnlock,.venture-card #pumpStaffRent{background:#ffe9c4}
+.venture-card #guardRent{display:flex;justify-content:space-between;align-items:center}
+.supplier-picker{display:grid;gap:8px;margin:10px 0 14px;padding:11px 13px;border-radius:12px;background:#eef2e8;font-size:12px;font-weight:700;color:#28503f}
+.supplier-picker label{display:grid;gap:5px}
+.supplier-picker select{width:100%;padding:9px 10px;border:1px solid #cdd8c8;border-radius:9px;background:#fffdf6;font:700 12px inherit;color:#173c37}
+.supplier-picker .express-toggle{display:flex;align-items:center;gap:8px;font-weight:600;color:#3d5248}
+.event-banner.launch{top:120px;background:linear-gradient(135deg,#8a1f1a,#b3261e);border-color:#ffd08a88;color:#fff3cf}

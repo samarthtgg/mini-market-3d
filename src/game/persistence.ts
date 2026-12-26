@@ -8,6 +8,13 @@ export type GameSave = {
   electricityDebt?: number
   cash: number
   firstFloorUnlocked?: boolean
+  petrolUnlocked?: boolean
+  fuelLitres?: number
+  pumpAttendantSeconds?: number
+  guardSeconds?: number
+  cctvOn?: boolean
+  inventoryLoss?: number
+  parkingLevel?: number
   revenue: number
   served: number
   level: number
@@ -48,6 +55,13 @@ export function parseGameSave(raw: string | null): GameSave | null {
       electricityDebt: Math.min(1_000_000_000, integer(data.electricityDebt)),
       cash: Math.max(0, Math.min(1_000_000_000, finite(data.cash, 250))),
       firstFloorUnlocked: data.firstFloorUnlocked === true,
+      petrolUnlocked: data.petrolUnlocked === true,
+      fuelLitres: Math.max(0, Math.min(1000, Math.round(finite(data.fuelLitres)))),
+      pumpAttendantSeconds: Math.min(3600, Math.max(0, finite(data.pumpAttendantSeconds))),
+      guardSeconds: Math.min(3600, Math.max(0, finite(data.guardSeconds))),
+      cctvOn: data.cctvOn === true,
+      inventoryLoss: integer(data.inventoryLoss),
+      parkingLevel: Math.max(1, Math.min(3, integer(data.parkingLevel, 1))),
       revenue: integer(data.revenue),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),
