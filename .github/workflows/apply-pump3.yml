@@ -18,7 +18,8 @@ jobs:
           echo "download=$dl"
           curl -fsSL "$dl" -o /tmp/pump3.b64
           wc -c /tmp/pump3.b64
-          base64 -d /tmp/pump3.b64 | xz -d > /tmp/pump3.patch
+          base64 -d /tmp/pump3.b64 | xz -d | base64 -d > /tmp/pump3.patch
+          wc -c /tmp/pump3.patch
           git apply --whitespace=nowarn /tmp/pump3.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
