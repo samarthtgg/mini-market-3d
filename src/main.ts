@@ -210,7 +210,7 @@ async function boot(): Promise<void> {
     const parkingMaxed = parking.level >= 3
     const parkingEventPending = parkingMaxed && !state.parkingEvent
     const parkingGoal = parkingMaxed ? '' : ' · expand to full size (12 spaces) for a ₹20,000 grand opening event'
-    setText('#parkingStatus', `Level ${parking.level} · ${parking.parked} / ${parking.spaces} spaces in use · when the lot is full no new cars drive in${parkingGoal}`)
+    setText('#parkingStatus', `Level ${parking.level} · ${parking.parked} / ${parking.spaces} cars parked · some customers walk in and some drive in and park · you can walk into the lot on the right side${parkingGoal}`)
     const parkingButton = q<HTMLButtonElement>('#parkingExpand')
     parkingButton.disabled = (parkingMaxed && !parkingEventPending) || state.cash < parking.upgradeCost
     const parkingLabel = parkingMaxed ? (parkingEventPending ? 'Claim ₹20,000 grand opening event' : 'Parking lot is full size') : `Expand parking · ₹${parking.upgradeCost.toLocaleString('en-IN')}`

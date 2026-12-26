@@ -130,6 +130,7 @@ export class Game {
   this.scene.add(this.camera)
   this.firstPersonCarryRig.name='firstPersonCarryRig';this.firstPersonCarryRig.position.set(.02,-.28,-1.35);this.camera.add(this.firstPersonCarryRig); this.makeStore(); this.restoreGame(loadGameSave(this.storage)); this.updateDayNight(0,true); this.makeShopStatusBoard(); this.makeSupplierComputer();   this.makeDeliveryPoint();
   this.makeVentures();
+  if(this.parkingLevel>=3&&this.claimParkingEvent()){this.persistGameState();this.toast(`Parking grand opening event: +₹${PARKING_EVENT.amount.toLocaleString('en-IN')} added to your cash. It lasts 10 minutes.`)}
   this.makeAvatar();
   // Bake the static store shell and street furniture to cut draw calls. Groups stay separate so
   // fixtures, shoppers, doors, signs with live screens and effects keep animating.
@@ -199,7 +200,7 @@ export class Game {
   if(this.input.consume('throw'))this.placeOrThrow()
   if(this.input.consume('rotate'))this.rotateFixture()
   if(this.input.consume('fridge'))this.toggleFridge()
-  const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit&&this.parkedCars.filter(car=>car.state!=='out').length<this.parkingSpaces()){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper(true)}
+  const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper(this.freeParkingSpot()>=0&&Math.random()<.55)}
   this.updateShopperBrowsePacing(dt);this.updateShoppers(dt);this.updateUnattendedCheckout(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publishElapsed+=dt;if(this.publishElapsed>=.1){this.publishElapsed=0;this.publish()}
  }
  render(_alpha:number,dt:number):void{
@@ -276,7 +277,7 @@ export class Game {
    for(const axis of ['x','z'] as const){const v=this.player[axis]+d[axis],nx=axis==='x'?v:this.player.x,nz=axis==='z'?v:this.player.z,inside=nx>=bounds.minX&&nx<=bounds.maxX&&nz>=bounds.minZ&&nz<=bounds.maxZ,blocked=obstacles.some(o=>Math.abs(nx-o.x)<o.w/2+.35&&Math.abs(nz-o.z)<o.d/2+.35);if(inside&&!blocked)this.player[axis]=v;else this.moveVelocity[axis]=0}return
   }
   const stairZ=FIRST_FLOOR.groundStair.z
-  for(const axis of ['x','z'] as const){let v=this.player[axis]+d[axis];if(axis==='z'&&this.player.y>.3&&Math.abs(this.player.x-12.1)<1.9)v=clamp(v,stairZ-.74,stairZ+.74);if(axis==='x'&&this.player.y>.3&&!this.firstFloorUnlocked&&v>13.8)v=13.8;if((axis==='x'?Math.abs(v)<14.1:v>-13.6&&v<52.5)&&!this.obstacles.some(o=>Math.abs((axis==='x'?v:this.player.x)-o.x)<o.w/2+.35&&Math.abs((axis==='z'?v:this.player.z)-o.z)<o.d/2+.35))this.player[axis]=v;else this.moveVelocity[axis]=0}
+  for(const axis of ['x','z'] as const){let v=this.player[axis]+d[axis];if(axis==='z'&&this.player.y>.3&&Math.abs(this.player.x-12.1)<1.9)v=clamp(v,stairZ-.74,stairZ+.74);if(axis==='x'&&this.player.y>.3&&!this.firstFloorUnlocked&&v>13.8)v=13.8;const nx=axis==='x'?v:this.player.x,nz=axis==='z'?v:this.player.z,insidePlace=(Math.abs(nx)<14.1&&nz>-13.6&&nz<52.5)||(nx>=0&&nx<PARKING.maxX+.4&&nz>=13.8&&nz<=PARKING.maxZ+.6),blocked=this.obstacles.some(o=>Math.abs(nx-o.x)<o.w/2+.35&&Math.abs(nz-o.z)<o.d/2+.35)||this.parkedCars.some(car=>car.state==='parked'&&Math.abs(nx-car.mesh.position.x)<1.05&&Math.abs(nz-car.mesh.position.z)<1.95);if(insidePlace&&!blocked)this.player[axis]=v;else this.moveVelocity[axis]=0}
   const inStairs=this.player.x>=10.6&&this.player.x<=14.02&&Math.abs(this.player.z-stairZ)<=.8
   if(inStairs){this.player.y=clamp((this.player.x-10.75)/2.7,0,1)*3.3;if(this.firstFloorUnlocked&&this.player.x>=13.85){this.enterFirstFloor();return}else if(!this.firstFloorUnlocked&&this.player.x>13.55&&Math.abs(this.t-this.stairLockToastAt)>2.5){this.stairLockToastAt=this.t;this.toast('Second floor door is locked. Pay ₹5,000 in the Store office to get the permit.')}}else if(this.player.y!==0)this.player.y=0
  }
