@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildCarMesh, spinCarWheels } from './ventures'
+import { buildTree } from './trees'
+import { bakeStaticGroup } from './geometry-bake'
 
 /**
  * Small city around the market: an extended main road with lane markings and a zebra crossing,
@@ -532,7 +534,9 @@ export class CityLife {
     }
   }
 
-  /** Street trees line both pavements: instanced trunks and two-tone crowns, no extra draw calls per tree. */
+  /** Street trees line both pavements. Each tree is grown from its own seed: a curved trunk,
+   *  real branches and a textured leafy crown, so no two trees look the same. Shared bark and
+   *  leaf materials let the scene bake merge them into a couple of draw calls. */
   private buildTrees(): void {
     const random = makeRng(9001)
     const spots: [number, number][] = []
@@ -547,22 +551,18 @@ export class CityLife {
         spots.push([-side * x, 41.15])
       }
     }
-    const trunks: Instance[] = []
-    const crowns: Instance[] = []
-    const leafColors = ['#3f8a4e', '#4f9c57', '#5bac5e', '#357a47', '#6ab45f'].map(col)
-    for (const [x, z] of spots) {
-      const scale = 0.86 + random() * 0.34
-      const tilt = (random() - 0.5) * 0.12
-      addInstance(trunks, x, 0.95 * scale, z, scale, scale, scale, 0, col('#7a5638'))
-      const leaf = pick(leafColors, random)
-      addInstance(crowns, x + tilt, 2.45 * scale, z, 1.15 * scale, 1.05 * scale, 1.15 * scale, random() * Math.PI, leaf)
-      addInstance(crowns, x - tilt * 1.6 + 0.22, 2.05 * scale, z + 0.18, 0.84 * scale, 0.78 * scale, 0.84 * scale, random() * Math.PI, leaf)
-      addInstance(crowns, x + tilt + 0.05, 3.05 * scale, z - 0.1, 0.76 * scale, 0.72 * scale, 0.76 * scale, random() * Math.PI, leafColors[(leafColors.indexOf(leaf) + 1) % leafColors.length])
-    }
-    const trunkMesh = makeInstanced(new THREE.CylinderGeometry(0.12, 0.2, 1.9, 7), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.94 }), trunks)
-    const crownMesh = makeInstanced(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true }), crowns)
-    if (trunkMesh) { trunkMesh.castShadow = false; trunkMesh.receiveShadow = true; this.scene.add(trunkMesh) }
-    if (crownMesh) { crownMesh.castShadow = false; crownMesh.receiveShadow = true; this.scene.add(crownMesh) }
+    const treeRoot = new THREE.Group()
+    treeRoot.name = 'city-trees'
+    spots.forEach(([x, z], index) => {
+      const scale = 0.84 + random() * 0.34
+      const tree = buildTree(4200 + index * 131, { scale })
+      tree.position.set(x, 0, z)
+      tree.rotation.y = random() * Math.PI * 2
+      treeRoot.add(tree)
+    })
+    // Merge the whole row into two meshes (bark and leaves): unique trees, few draw calls.
+    bakeStaticGroup(treeRoot)
+    this.scene.add(treeRoot)
     // Small tree pits in the paving around each trunk.
     const pits: Instance[] = []
     for (const [x, z] of spots) addInstance(pits, x, 0.005, z, 1.5, 0.012, 1.3, 0, col('#6f5b44'))

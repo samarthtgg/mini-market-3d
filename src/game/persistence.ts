@@ -12,6 +12,7 @@ export type GameSave = {
   cctvOn?: boolean
   inventoryLoss?: number
   parkingLevel?: number
+  car?: { x: number; z: number; heading: number }
   revenue: number
   served: number
   level: number
@@ -45,6 +46,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
     const playerZ = Math.max(-25, Math.min(70, finite(player.z, 9)))
     const house = record(data.house) ? data.house : undefined
     const needs = record(data.needs) ? data.needs : undefined
+    const car = record(data.car) ? data.car : undefined
     const list = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter(record).slice(0, 200) : []
     const playerCamera = player.camera === 'first' ? 'first' : 'third'
     return {
@@ -58,6 +60,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       cctvOn: data.cctvOn === true,
       inventoryLoss: integer(data.inventoryLoss),
       parkingLevel: Math.max(1, Math.min(3, integer(data.parkingLevel, 1))),
+      car: car ? { x: Math.max(-80, Math.min(80, finite(car.x))), z: Math.max(15.8, Math.min(41.6, finite(car.z, 21.2))), heading: finite(car.heading) } : undefined,
       revenue: integer(data.revenue),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),

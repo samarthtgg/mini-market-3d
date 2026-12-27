@@ -1,4 +1,4 @@
-const CACHE_NAME = 'market-day-pwa-v6';
+const CACHE_NAME = 'market-day-pwa-v7';
 const APP_ROOT = new URL('./', self.registration.scope);
 const APP_PATH = APP_ROOT.pathname;
 const SHELL = [
