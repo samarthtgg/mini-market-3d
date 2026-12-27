@@ -218,7 +218,7 @@ async function boot(): Promise<void> {
     const parkingLabel = parkingMaxed ? (parkingEventPending ? 'Claim ₹20,000 grand opening event' : 'Parking lot is full size') : `Expand parking · ₹${parking.upgradeCost.toLocaleString('en-IN')}`
     if (parkingButton.textContent !== parkingLabel) parkingButton.textContent = parkingLabel
     const petrol = state.petrol
-    const petrolText = !petrol.unlocked ? 'Locked · unlock the big petrol pump for ₹6,000. A ₹10,000 launch event starts at once.' : `Fuel tank: ${petrol.fuel} / ${petrol.capacity} L · Petrol ₹${petrol.pricePerLitre}/L · Buy ₹${petrol.costPerLitre}/L · 3 fuel lanes, car wash, air, oil and tyre service · ${petrol.attendantSeconds > 0 ? `Attendant on shift ${formatLease(petrol.attendantSeconds)}` : 'Rent an attendant to start sales'}${petrol.tankerLitres > 0 ? ` · ${petrol.tankerLitres} L tanker arriving` : ''}`
+    const petrolText = !petrol.unlocked ? 'Locked · unlock the big petrol pump for ₹6,000. A ₹10,000 launch event starts at once.' : `Fuel tank: ${petrol.fuel} / ${petrol.capacity} L · Petrol ₹${petrol.pricePerLitre}/L · Buy ₹${petrol.costPerLitre}/L · 3 fuel lanes, car wash, air, oil and tyre service · cars arrive for every service that is ON${petrol.attendantSeconds > 0 ? ` · attendant on shift ${formatLease(petrol.attendantSeconds)} (cars arrive faster)` : ''}${petrol.tankerLitres > 0 ? ` · ${petrol.tankerLitres} L tanker arriving` : ''}`
     setText('#petrolStatus', petrolText)
     const pumpOptions = q<HTMLElement>('#pumpOptions')
     const pumpOptionsHtml = petrol.options.map(option => `<button data-act="togglePumpOption" data-option="${option.id}"${option.enabled ? '' : ' class="is-off"'}>${escapeHTML(option.name)} · ₹${option.price} · ${option.enabled ? 'ON' : 'OFF'}</button>`).join('')
@@ -236,7 +236,7 @@ async function boot(): Promise<void> {
     const pumpStaff = q<HTMLButtonElement>('#pumpStaffRent')
     const pumpStaffActive = petrol.attendantSeconds > 0
     pumpStaff.disabled = pumpStaffActive || state.cash < 1200
-    const pumpStaffLabel = pumpStaffActive ? 'Attendant currently on shift' : 'Rent pump attendant · 1 hour · ₹1,200'
+    const pumpStaffLabel = pumpStaffActive ? 'Attendant currently on shift · cars arrive faster' : 'Rent pump attendant · 1 hour · ₹1,200 · cars arrive faster'
     if (pumpStaff.textContent !== pumpStaffLabel) pumpStaff.textContent = pumpStaffLabel
     const cleanerShift = q<HTMLElement>('#cleanerShift')
     const cleanerRent = q<HTMLButtonElement>('#cleanerRent')

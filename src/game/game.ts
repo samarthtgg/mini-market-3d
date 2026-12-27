@@ -2049,7 +2049,7 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
  }
  private parkingSpaces():number{return PARKING_CAPACITY[clamp(this.parkingLevel,1,3)-1]}
  private paintParking():void{if(!this.parkingSign)return;const free=this.parkingSpaces()-this.parkedCars.filter(car=>car.state!=='out').length;if(this.parkingFreeShown===free)return;this.parkingFreeShown=free;paintParkingSign(this.parkingSign,free,this.parkingSpaces())}
- private paintFuel():void{if(this.pumpBuild)paintFuelGauge(this.pumpBuild.gauge,this.fuelLitres,PETROL.capacity,this.petrolUnlocked&&this.pumpAttendantSeconds>0)}
+ private paintFuel():void{if(this.pumpBuild)paintFuelGauge(this.pumpBuild.gauge,this.fuelLitres,PETROL.capacity,this.petrolUnlocked&&['petrol','diesel','premium'].some(id=>!this.pumpDisabled.has(id)))}
  private paintServiceBoard():void{if(this.pumpBuild)paintServiceBoard(this.pumpBuild.serviceBoard,this.pumpDisabled)}
  private freeParkingSpot():number{const used=new Set(this.parkedCars.filter(car=>car.state!=='out').map(car=>car.spot));for(let spot=0;spot<this.parkingSpaces();spot++)if(!used.has(spot))return spot;return -1}
  private giveShopperCar(shopper:Shopper,spot:number):void{
@@ -2104,10 +2104,10 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   if(this.cash<PETROL.cost){this.toast(`Petrol pump costs ₹${PETROL.cost.toLocaleString('en-IN')} (you have ₹${this.cash.toLocaleString('en-IN')}).`);this.publish();return false}
   this.cash-=PETROL.cost;this.dayCosts+=PETROL.cost;this.petrolUnlocked=true
   if(this.pumpBuild){this.pumpBuild.pump.visible=true;this.pumpBuild.lockedBoard.visible=false;for(const obstacle of this.pumpBuild.obstacles)this.obstacles.push(obstacle)}
-  this.paintFuel();this.paintServiceBoard();this.audio.play('win')
+  this.paintFuel();this.paintServiceBoard();this.audio.play('win');this.pumpCustomerTimer=1.5
   const granted=this.claimLaunchEvent()
   this.persistGameState()
-  this.toast(granted?`Petrol pump unlocked for ₹${PETROL.cost.toLocaleString('en-IN')}! Launch event: +₹${LAUNCH_EVENT.amount.toLocaleString('en-IN')} added to your cash. Order fuel and rent an attendant to start selling.`:'Petrol pump unlocked! Order fuel and rent an attendant to start selling.')
+  this.toast(granted?`Petrol pump unlocked for ₹${PETROL.cost.toLocaleString('en-IN')}! Launch event: +₹${LAUNCH_EVENT.amount.toLocaleString('en-IN')} added to your cash. Cars arrive for car wash and services now. Order fuel for fuel sales.`:'Petrol pump unlocked! Cars arrive for car wash and services now. Order fuel for fuel sales.')
   this.publish();return true
  }
  orderFuel(litres:number):void{
@@ -2125,7 +2125,7 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   if(!this.petrolUnlocked){this.toast('Unlock the petrol pump first.');return}
   if(this.pumpAttendantSeconds>0){this.toast(`Your pump attendant is on shift for ${this.formatShift(this.pumpAttendantSeconds)} more.`);return}
   if(this.cash<PETROL.attendantCost){this.toast(`Renting a pump attendant for one hour costs ₹${PETROL.attendantCost.toLocaleString('en-IN')}.`);return}
-  this.cash-=PETROL.attendantCost;this.dayCosts+=PETROL.attendantCost;this.pumpAttendantSeconds=3600;this.ensurePumpStaff();this.pumpCustomerTimer=5;this.paintFuel();this.audio.play('pickup');this.toast('Pump attendant rented for one hour. Fuel, car wash, air, oil and tyre customers will arrive now.');this.publish()
+  this.cash-=PETROL.attendantCost;this.dayCosts+=PETROL.attendantCost;this.pumpAttendantSeconds=3600;this.ensurePumpStaff();this.pumpCustomerTimer=1.5;this.paintFuel();this.audio.play('pickup');this.toast('Pump attendant rented for one hour. Cars now arrive much faster for fuel and services.');this.publish()
  }
  hireGuard():void{
   if(this.guardSeconds>0){this.toast(`Your security guard is on shift for ${this.formatShift(this.guardSeconds)} more.`);return}
@@ -2136,8 +2136,8 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
  togglePumpOption(id:string):void{
   const option=PUMP_OPTIONS.find(item=>item.id===id);if(!option)return
   const label=option.id==='wash'?'Car wash':option.id==='petrol'?'Petrol':option.name
-  if(this.pumpDisabled.has(option.id)){this.pumpDisabled.delete(option.id);this.toast(`${label} is ON. Cars can come for ${label.toLowerCase()} now.`)}else{this.pumpDisabled.add(option.id);this.toast(`${label} is OFF. No cars will come for ${label.toLowerCase()}.`)}
-  this.paintServiceBoard();this.persistGameState();this.publish()
+  if(this.pumpDisabled.has(option.id)){this.pumpDisabled.delete(option.id);this.toast(`${label} is ON. Cars can come for ${label.toLowerCase()} now.`);this.pumpCustomerTimer=Math.min(this.pumpCustomerTimer,1.5)}else{this.pumpDisabled.add(option.id);this.toast(`${label} is OFF. No cars will come for ${label.toLowerCase()}.`)}
+  this.paintFuel();this.paintServiceBoard();this.persistGameState();this.publish()
  }
  private ensurePumpStaff():void{if(this.pumpStaffMesh)return;this.pumpStaffMesh=this.makePumpStaffMesh();this.scene.add(this.pumpStaffMesh)}
  private ensureGuard():void{if(this.guardMesh)return;this.guardMesh=this.makeGuardMesh();this.scene.add(this.guardMesh)}
@@ -2182,16 +2182,21 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   }
   if(this.tanker){const tanker=this.tanker;tanker.t+=dt
    if(tanker.phase==='in'){const progress=Math.min(1,tanker.t/3);tanker.mesh.position.z=29+(PETROL.tankerStopZ-29)*progress;if(progress>=1){tanker.phase='fill';tanker.t=0}}
-   else if(tanker.phase==='fill'){if(tanker.t>=4){this.fuelLitres=Math.min(PETROL.capacity,this.fuelLitres+tanker.litres);this.paintFuel();this.audio.play('win');this.toast(`Tanker filled the storage tank with ${tanker.litres} L of petrol. Tank: ${Math.round(this.fuelLitres)} L.`);this.persistGameState();tanker.phase='out';tanker.t=0}}
+   else if(tanker.phase==='fill'){if(tanker.t>=4){this.fuelLitres=Math.min(PETROL.capacity,this.fuelLitres+tanker.litres);this.paintFuel();this.audio.play('win');this.toast(`Tanker filled the storage tank with ${tanker.litres} L of petrol. Tank: ${Math.round(this.fuelLitres)} L.`);this.persistGameState();this.pumpCustomerTimer=Math.min(this.pumpCustomerTimer,1.5);tanker.phase='out';tanker.t=0}}
    else{const progress=Math.min(1,tanker.t/2.5);tanker.mesh.position.z=PETROL.tankerStopZ+(29-PETROL.tankerStopZ)*progress;if(progress>=1){this.scene.remove(tanker.mesh);this.tanker=undefined}}
   }
   if(this.pumpAttendantSeconds>0){
    this.pumpAttendantSeconds=Math.max(0,this.pumpAttendantSeconds-dt)
    if(this.pumpAttendantSeconds===0){if(this.pumpStaffMesh){this.scene.remove(this.pumpStaffMesh);this.pumpStaffMesh=undefined}this.paintFuel();this.toast('Pump attendant shift finished. Rent another attendant in the store office.')}
   }
-  if(this.petrolUnlocked&&this.pumpAttendantSeconds>0){
+  if(this.petrolUnlocked){
    this.pumpCustomerTimer-=dt
-   if(this.pumpCustomerTimer<=0&&this.pumpCars.length<4){const kind=this.pickPumpKind();if(kind)this.spawnPumpCar(kind);this.pumpCustomerTimer=7+Math.random()*7}
+   if(this.pumpCustomerTimer<=0&&this.pumpCars.length<5){
+    const kind=this.pickPumpKind()
+    if(kind)this.spawnPumpCar(kind)
+    else if(this.fuelLitres<8&&this.pumpCars.length===0&&this.pumpDisabled.size>=4)this.toast('The fuel tank is empty and all services are OFF. Order a tanker and switch services ON at the outside board.')
+    this.pumpCustomerTimer=this.pumpAttendantSeconds>0?3.5+Math.random()*3.5:6+Math.random()*5
+   }
   }
   for(const car of [...this.pumpCars]){
    if(car.state==='service'){
@@ -2233,7 +2238,8 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   const choices:PumpKind[]=[]
   if(this.fuelLitres>=8){if(enabled.has('petrol'))choices.push('petrol','petrol');if(enabled.has('premium'))choices.push('premium');if(enabled.has('diesel'))choices.push('diesel')}
   for(const id of ['wash','air','oil','tyre'] as const)if(enabled.has(id))choices.push(id)
-  return choices.length?choices[Math.floor(Math.random()*choices.length)]:null
+  const open=choices.filter(kind=>this.pumpTarget(kind)!==null)
+  return open.length?open[Math.floor(Math.random()*open.length)]:null
  }
  private pumpTarget(kind:PumpKind):{bay:number;x:number;z:number}|null{
   if(pumpFuelInfo(kind)){const points=PETROL.servicePoints;for(let bay=0;bay<points.length;bay++)if(!this.pumpCars.some(car=>car.bay===bay&&car.state!=='out'))return{bay,x:points[bay][0],z:points[bay][1]};return null}

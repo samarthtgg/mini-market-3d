@@ -6,11 +6,11 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Quality } from './save'
 
-type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean }
+type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number; envIntensity: number; exposure: number }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, bloom: false, antialias: true },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, bloom: false, antialias: true },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, bloom: true, antialias: true },
+  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.34, exposure: 0.95 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.46, exposure: 1.0 },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 4096, bloom: true, antialias: true, bloomStrength: 0.44, bloomRadius: 0.34, bloomThreshold: 1.08, envIntensity: 0.62, exposure: 1.06 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -48,7 +48,7 @@ export class Renderer {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: this.preset.antialias, powerPreference: 'high-performance', stencil: false })
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
-    this.gl.toneMappingExposure = 0.95
+    this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap
     const pmrem = new THREE.PMREMGenerator(this.gl)
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
@@ -76,6 +76,7 @@ export class Renderer {
     this.slowFor = 0
     this.fastFor = 0
     this.bloomEnabled = this.preset.bloom
+    this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
     this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
@@ -145,7 +146,7 @@ export class Renderer {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 4 : 0 })
     this.composer = new EffectComposer(this.gl, target)
     this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, 0.3, 0.2, 1.28)
+    this.bloom = new UnrealBloomPass(size, this.preset.bloomStrength, this.preset.bloomRadius, this.preset.bloomThreshold)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     this.composer.setPixelRatio(this.gl.getPixelRatio())
@@ -199,7 +200,9 @@ export class Renderer {
     }
     if (!scene.environment && this.environment) {
       scene.environment = this.environment
-      scene.environmentIntensity = 0.38
+      scene.environmentIntensity = this.preset.envIntensity
+    } else if (scene.environment === this.environment && scene.environmentIntensity !== this.preset.envIntensity) {
+      scene.environmentIntensity = this.preset.envIntensity
     }
     this.tuneTextures(scene)
     const composer = this.ensureComposer(scene, camera)
