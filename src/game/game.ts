@@ -32,7 +32,7 @@ const NEED_WARNINGS: Record<(typeof NEED_KEYS)[number], string> = { hunger: 'You
 export function isNightAt(dayElapsed: number): boolean { const t = ((dayElapsed % DAY_NIGHT.cycleSeconds) + DAY_NIGHT.cycleSeconds) % DAY_NIGHT.cycleSeconds; return t >= DAY_NIGHT.daySeconds }
 export function clockAt(dayElapsed: number): string { const t = ((dayElapsed % DAY_NIGHT.cycleSeconds) + DAY_NIGHT.cycleSeconds) % DAY_NIGHT.cycleSeconds; const minutes = (6 * 60 + Math.floor(t / DAY_NIGHT.cycleSeconds * 1440)) % 1440; return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}` }
 export type DayReport = { day:number; sales:number; costs:number; profit:number; lostShoppers:number }
-export type Snapshot = { day:number; isNight:boolean; clock:string; electricityDebt:number; waste:number; shopOpen: boolean; fridgeNearby: boolean; fridgeOpen: boolean; cash: number; revenue: number; served: number; customers: number; staff: number; cashierSeconds: number; cleanerSeconds: number; entranceDoorOpen: boolean; level: number; camera: string; driving: boolean; stock: StockItem[]; order: string; prompt: string; checkout: { method: 'cash'|'card'; stage: 'scanning'|'payment'|'change'|'card-reader'; total: number; scannedTotal: number; paid: number; cashTendered: number; changeDue: number; changeGiven: number; cardEntry: string; itemsScanned:number; itemsTotal:number; lastItem: { name:string; price:number } | null; remaining: number; paymentApproved: boolean; paymentError: string; satisfaction: number; changeNotes: number[] } | null; cashierView: boolean; firstFloorUnlocked: boolean; upstairs: boolean; lastApproval: { method:'cash'|'card'; total:number; approved:boolean } | null; computerOpen: boolean; deliveries: { id: string; qty: number }[]; dropped: { id: string; qty: number }[]; carrying: { id: string; qty: number } | null; carryingCartonOpen:boolean; cartonBinNearby:boolean; carryingFixture: string | null; decorations:{id:string;name:string;cost:number;placed:number}[]; fixtures: { id: string; name: string; cost: number; placed: number }[]; shortage: { id: string; name: string } | null; inHouse: boolean; needs: { hunger: number; thirst: number; energy: number; hygiene: number }; cashEvent: { amount: number; endsAt: number; active: boolean } | null; dayReport: DayReport | null;parkingEvent: { amount: number; endsAt: number; active: boolean } | null; security: { cctvOn: boolean; guardSeconds: number; inventoryLoss: number; thiefActive: boolean }; parking: { level: number; spaces: number; parked: number; upgradeCost: number }; orders: { id: string; supplier: SupplierId; cartons: number; eta: number }[] }
+export type Snapshot = { day:number; isNight:boolean; clock:string; electricityDebt:number; waste:number; shopOpen: boolean; fridgeNearby: boolean; fridgeOpen: boolean; cash: number; revenue: number; served: number; customers: number; staff: number; cashierSeconds: number; cleanerSeconds: number; entranceDoorOpen: boolean; level: number; camera: string; driving: boolean; carView: string; restockerSeconds: number; stock: StockItem[]; order: string; prompt: string; checkout: { method: 'cash'|'card'; stage: 'scanning'|'payment'|'change'|'card-reader'; total: number; scannedTotal: number; paid: number; cashTendered: number; changeDue: number; changeGiven: number; cardEntry: string; itemsScanned:number; itemsTotal:number; lastItem: { name:string; price:number } | null; remaining: number; paymentApproved: boolean; paymentError: string; satisfaction: number; changeNotes: number[] } | null; cashierView: boolean; firstFloorUnlocked: boolean; upstairs: boolean; lastApproval: { method:'cash'|'card'; total:number; approved:boolean } | null; computerOpen: boolean; deliveries: { id: string; qty: number }[]; dropped: { id: string; qty: number }[]; carrying: { id: string; qty: number } | null; carryingCartonOpen:boolean; cartonBinNearby:boolean; carryingFixture: string | null; decorations:{id:string;name:string;cost:number;placed:number}[]; fixtures: { id: string; name: string; cost: number; placed: number }[]; shortage: { id: string; name: string } | null; inHouse: boolean; needs: { hunger: number; thirst: number; energy: number; hygiene: number }; cashEvent: { amount: number; endsAt: number; active: boolean } | null; dayReport: DayReport | null;parkingEvent: { amount: number; endsAt: number; active: boolean } | null; security: { cctvOn: boolean; guardSeconds: number; inventoryLoss: number; thiefActive: boolean }; parking: { level: number; spaces: number; parked: number; upgradeCost: number }; orders: { id: string; supplier: SupplierId; cartons: number; eta: number }[] }
 type DeliveryPackage = { id: string; qty: number; mesh: THREE.Group }
 type VanOrder = { id: string; supplier: SupplierId; cartons: number; eta: number }
 type DeliveryVan = { mesh: THREE.Group; order: VanOrder; phase: 'in' | 'out'; t: number }
@@ -48,9 +48,11 @@ type DisplayedProduct = { id: string; mesh: THREE.Group }
 type PlacedFixture = { id: FixtureId; name: string; mesh: THREE.Group; x: number; z: number; yaw: number; displayCount: number; displayedProducts: DisplayedProduct[]; house?: boolean; upper?: boolean }
 type FixturePreview = { id:FixtureId; mesh:THREE.Group; x:number; z:number; yaw:number; rotation:number; valid:boolean; displayCount:number; displayedProducts:DisplayedProduct[]; origin?:{kind:'placed'|'dropped';x:number;z:number;yaw:number;upper?:boolean} }
 type ShoppingStop = { id: string; fixture: PlacedFixture }
-type Shopper = { aiOrder: number; root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'|'upstairs'; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; beltProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; satisfaction: number; paymentApproved?: boolean; paymentError?: string; upstairsTimer?: number; upstairsGoal?: THREE.Vector3; visitedUpstairs?: boolean; upperStops?: ShoppingStop[]; upperIndex?: number; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'|'card-reader'; paymentMethod?: 'cash'|'card'; paymentTotal?: number; amountPaid?: number; cashTendered?: number; changeGiven?: number; changeNotes?: number[]; cardEntry?: string; checkoutSettled?: boolean; paymentProp?:THREE.Group; checkoutToken?:THREE.Group; changeProps?:THREE.Group[]; queueSlot: number; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; repathCooldown: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
+type Shopper = { aiOrder: number; root: THREE.Group; target: THREE.Vector3; path: THREE.Vector3[]; pathIndex: number; phase: 'shop'|'queue'|'leave'|'upstairs'|'arriving'|'to-store'|'to-car'; parkPath?: THREE.Vector3[]; parkIndex?: number; timer: number; basket: THREE.Group; basketProducts: THREE.Group[]; beltProducts: THREE.Group[]; scannedProducts: THREE.Group[]; items: string[]; satisfaction: number; paymentApproved?: boolean; paymentError?: string; upstairsTimer?: number; upstairsGoal?: THREE.Vector3; visitedUpstairs?: boolean; upperStops?: ShoppingStop[]; upperIndex?: number; shoppingPlan: ShoppingStop[]; shoppingIndex: number; scanned: number; checkoutStage?: 'scanning'|'payment'|'change'|'card-reader'; paymentMethod?: 'cash'|'card'; paymentTotal?: number; amountPaid?: number; cashTendered?: number; changeGiven?: number; changeNotes?: number[]; cardEntry?: string; checkoutSettled?: boolean; paymentProp?:THREE.Group; checkoutToken?:THREE.Group; changeProps?:THREE.Group[]; queueSlot: number; lane: number; arms: THREE.Group[]; legs: THREE.Group[]; animationTime: number; profile: ShopperProfile; head: THREE.Group; child?: THREE.Group; lookTimer: number; lookTarget: number; blockedTimer: number; queueTimer: number; progressTimer: number; recoveryFailures: number; repathCooldown: number; lastGoalDistance: number; avoidanceSide: number; velocity: THREE.Vector3 }
 type ScanAnimation = { mesh: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; elapsed: number; duration: number }
 type StockAnimation = { mesh:THREE.Group; from:THREE.Vector3; to:THREE.Vector3; elapsed:number; duration:number; scale:number }
+type CarView = 'COCKPIT'|'BONNET'|'CHASE'|'HIGH'|'FRONT'|'SIDE'
+const CAR_VIEWS: CarView[] = ['COCKPIT','BONNET','CHASE','HIGH','FRONT','SIDE']
 type CheckoutTransfer = { mesh:THREE.Group; from:THREE.Vector3; to:THREE.Vector3; elapsed:number; duration:number; onComplete?:()=>void }
 export const products: StockItem[] = productCatalog
 const fixtureCatalog: FixtureDefinition[] = [
@@ -83,7 +85,7 @@ const CLEANER_ROUTE=[[-7,-8],[7,-8],[7,10],[-7,10],[0,-11],[0,11]] as const
 const productLabelCache=new Map<string,THREE.MeshStandardMaterial>()
 // Displayed goods share baked vertex-coloured bodies and a single material: two draw calls per
 // product instead of one per part, and no geometry rebuild or GPU upload while restocking.
-const sharedProductMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.42,metalness:0})
+const sharedProductMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.36,metalness:.02})
 type ProductTemplate={parts:{geometry:THREE.BufferGeometry;material:THREE.Material}[]}
 const productTemplateCache=new Map<string,ProductTemplate>()
 let glowTextureCache:THREE.DataTexture|undefined
@@ -111,7 +113,7 @@ export class Game {
  mode:Mode='attract'; reducedMotion=false; cameraMode:'first'|'third'='third'
  readonly scene=new THREE.Scene(); readonly camera=new THREE.PerspectiveCamera(68,1,.1,120)
  private player=new THREE.Vector3(0,0,9); private yaw=0; private avatarYaw=Math.PI; private moveVelocity=new THREE.Vector3(); private fallbackArms:THREE.Group[]=[]; private fallbackLegs:THREE.Group[]=[]; private pitch=-.06; private cameraAim=new THREE.Vector3(); private cameraReady=false; private gaitPhase=0; private t=0; private spawn=5; private shoppers:Shopper[]=[]
- private cash=250; private shopOpen=false; private revenue=0; private served=0; private staff=0; private cashierSeconds=0; private cashierMesh?:THREE.Group; private stockReservations=new Map<string,number>(); private level=1; private activeCustomer:Shopper|null=null; private cleanerSeconds=0; private cleanerMesh?:THREE.Group; private cleanerElapsed=0; private cleanerWaypoint=0; private stairLockToastAt=-10; private cashEvent?:{endsAt:number;amount:number;active:boolean}; private readonly scannerBeams=new Map<number,THREE.Mesh>(); private scanAnimations:ScanAnimation[]=[]; private stockAnimations:StockAnimation[]=[]; private checkoutTransfers:CheckoutTransfer[]=[]; private readonly cashDrawers=new Map<number,THREE.Group>(); private readonly posTerminals=new Map<number,THREE.Group>(); private cartonReturnBin?:THREE.Group; private cartonReturnZone?:THREE.Group
+ private cash=250; private shopOpen=false; private revenue=0; private served=0; private staff=0; private cashierSeconds=0; private cashierMesh?:THREE.Group; private stockReservations=new Map<string,number>(); private level=1; private activeCustomer:Shopper|null=null; private cleanerSeconds=0; private cleanerMesh?:THREE.Group; private cleanerElapsed=0; private cleanerWaypoint=0; private carView:CarView='COCKPIT'; private restockerSeconds=0; private restockerMesh?:THREE.Group; private restockerPath:THREE.Vector3[]=[]; private restockerPathIndex=0; private restockerState:'idle'|'to-dock'|'to-shelf'|'stocking'|'to-bin'|'throwing'='idle'; private restockerWait=0; private restockerTimer=0; private restockerParcel?:{id:string;qty:number;mesh:THREE.Group}; private restockerFixture?:PlacedFixture; private restockerThrow?:{mesh:THREE.Group;from:THREE.Vector3;to:THREE.Vector3;t:number}; private stairLockToastAt=-10; private cashEvent?:{endsAt:number;amount:number;active:boolean}; private readonly scannerBeams=new Map<number,THREE.Mesh>(); private scanAnimations:ScanAnimation[]=[]; private stockAnimations:StockAnimation[]=[]; private checkoutTransfers:CheckoutTransfer[]=[]; private readonly cashDrawers=new Map<number,THREE.Group>(); private readonly posTerminals=new Map<number,THREE.Group>(); private cartonReturnBin?:THREE.Group; private cartonReturnZone?:THREE.Group
  private readonly storage:StorageLike|undefined=browserStorage(); private hasLoadedSave=false; private autosaveElapsed=0; private publishElapsed=0; private shortageElapsed=0; private shortageProductId?:string
  private readonly basePrices=new Map(products.map(p=>[p.id,p.price])); private readonly priceTiers=new Map<string,PricingTier>(products.map(p=>[p.id,'maintain']))
  private model?:THREE.Group; private avatarMixer?:THREE.AnimationMixer; private idleAction?:THREE.AnimationAction; private walkAction?:THREE.AnimationAction; private activeAction?:THREE.AnimationAction; private modelBaseY=0; private shopBoardTexture?:THREE.CanvasTexture; private shopBoardContext?:CanvasRenderingContext2D; private entranceDoors:THREE.Group[]=[]; private entranceDoorOpen=0; private obstacles:{x:number;z:number;w:number;d:number}[]=[]
@@ -163,7 +165,7 @@ export class Game {
  toggleCeilingLights():void{this.ceilingLightsOn=!this.ceilingLightsOn;this.toast(this.ceilingLightsOn?'Market lights on.':'Market lights off.');this.publish()}
  toggleFridge():void{const fixture=this.nearestFridge();if(!fixture){this.toast('Move close to a placed fridge to use its doors.');return}const open=!this.fridgeDoorOpen(fixture);fixture.mesh.userData.fridgeOpen=open;fixture.mesh.userData.fridgeOverrideUntil=this.t+4;this.toast(open?'Fridge doors opening.':'Fridge doors closing.');this.publish()}
  pause():void{if(this.mode==='playing'){this.mode='paused';this.computerOpen=false;this.publish()}} resume():void{if(this.mode==='paused')this.mode='playing'} toTitle():void{this.releaseHeldItems();this.persistGameState();this.computerOpen=false;this.shopOpen=false;this.mode='attract';this.updateShopStatusBoard();this.publish()} closeComputer():void{if(this.computerOpen){this.computerOpen=false;this.publish()}} setQuality(q:Quality):void{this.renderer.applyQuality(q);const size=this.renderer.shadowMapSize;if(this.sunLight.shadow.mapSize.x!==size){this.sunLight.shadow.mapSize.set(size,size);this.sunLight.shadow.map?.dispose();this.sunLight.shadow.map=null}}
- setCamera():void{this.cameraMode=this.cameraMode==='first'?'third':'first';this.toast(`${this.cameraMode==='first'?'First':'Third'}-person view`);this.publish()}
+ setCamera():void{if(this.driving){const index=CAR_VIEWS.indexOf(this.carView);this.carView=CAR_VIEWS[(index+1)%CAR_VIEWS.length];this.toast(`Car camera: ${this.carView[0]+this.carView.slice(1).toLowerCase()} view`);this.publish();return}this.cameraMode=this.cameraMode==='first'?'third':'first';this.toast(`${this.cameraMode==='first'?'First':'Third'}-person view`);this.publish()}
  orderDelivery(id:string,requestedCartons?:number,options?:{supplier?:SupplierId;express?:boolean}):void{
   if(!this.computerOpen)return
   const p=products.find(item=>item.id===id);if(!p)return
@@ -190,9 +192,116 @@ export class Game {
  private makeCleanerMesh():THREE.Group{const root=new THREE.Group(),shirt=mat('#1f7a5a',.62),apron=mat('#f0c94d',.55),skin=mat('#b57a55'),hair=mat('#2a2420'),pants=mat('#2f3d44'),dark=mat('#26302f');const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.42,4,12),shirt);torso.position.y=1.02;torso.castShadow=true;root.add(torso);const front=new THREE.Mesh(new THREE.BoxGeometry(.36,.5,.055),apron);front.position.set(0,.9,.235);root.add(front);const head=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),skin);head.position.y=1.58;head.castShadow=true;root.add(head);const cap=new THREE.Mesh(new THREE.SphereGeometry(.225,14,10),hair);cap.scale.y=.45;cap.position.set(0,1.72,-.015);root.add(cap);for(const side of [-1,1]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.28,3,9),shirt);arm.position.set(side*.31,1.0,0);root.add(arm);const hand=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),skin);hand.position.set(side*.31,.78,0);root.add(hand);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.34,3,10),pants);leg.position.set(side*.13,.34,0);root.add(leg);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.15,.09,.25),dark);shoe.position.set(side*.13,.06,.05);root.add(shoe)}const broom=new THREE.Group();const stick=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,1.25,8),mat('#8a5a34',.7));stick.position.y=.55;broom.add(stick);const bristles=new THREE.Mesh(new THREE.BoxGeometry(.34,.07,.12),mat('#d9b65a',.85));bristles.position.y=-.08;broom.add(bristles);broom.position.set(.42,.12,.28);broom.rotation.x=-.22;root.add(broom);root.position.set(-6,0,3);root.userData.role='cleaner';return root}
  private updateCleaner(dt:number):void{if(this.cleanerSeconds<=0)return;this.cleanerSeconds=Math.max(0,this.cleanerSeconds-dt);if(this.cleanerSeconds===0){if(this.cleanerMesh){this.scene.remove(this.cleanerMesh);this.cleanerMesh=undefined}this.toast('Cleaner shift finished. Hire another cleaner from the store office.');this.publish();return}const mesh=this.cleanerMesh;if(!mesh)return;this.cleanerElapsed+=dt;const target=CLEANER_ROUTE[this.cleanerWaypoint%CLEANER_ROUTE.length],dx=target[0]-mesh.position.x,dz=target[1]-mesh.position.z,dist=Math.hypot(dx,dz);if(dist<.3)this.cleanerWaypoint=(this.cleanerWaypoint+1)%CLEANER_ROUTE.length;else{const step=Math.min(dist,1.9*dt);mesh.position.x+=dx/dist*step;mesh.position.z+=dz/dist*step;mesh.rotation.y=Math.atan2(dx,dz)}if(this.cleanerElapsed>=1.4){this.cleanerElapsed=0;const index=this.wasteMeshes.length?Math.floor(Math.random()*this.wasteMeshes.length):-1;if(index>=0){const [waste]=this.wasteMeshes.splice(index,1);this.scene.remove(waste);waste.traverse(o=>{if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh;m.geometry.dispose();for(const material of(Array.isArray(m.material)?m.material:[m.material]))material.dispose()}});this.publish()}}}
  private formatShift(seconds:number):string{const value=Math.max(0,Math.ceil(seconds)),minutes=Math.floor(value/60),hours=Math.floor(minutes/60);return `${hours}h ${String(minutes%60).padStart(2,'0')}m ${String(value%60).padStart(2,'0')}s`}
+ hireRestocker():void{if(this.restockerSeconds>0){this.toast(`Your stock clerk is already on shift for ${this.formatShift(this.restockerSeconds)} more.`);return}if(this.cash<350){this.toast('Hiring a stock clerk for one hour costs ₹350.');return}this.cash-=350;this.dayCosts+=350;this.restockerSeconds=3600;if(this.restockerMesh){this.scene.remove(this.restockerMesh);this.restockerMesh=undefined}this.restockerMesh=this.makeRestockerMesh();this.scene.add(this.restockerMesh);this.restockerState='idle';this.restockerWait=.5;this.toast('Stock clerk hired for one hour at ₹350. They carry cartons from the loading bay to shelves, then throw empty cartons into the recycling bin.');this.publish()}
+ private makeRestockerMesh():THREE.Group{
+  const root=new THREE.Group(),shirt=mat('#2b5f8c',.62),apron=mat('#f08a2e',.58),skin=mat('#b57a55'),pants=mat('#2c3540'),dark=mat('#26302f'),capMat=mat('#f2c14e',.6)
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.26,.4,4,12),shirt);torso.position.y=1.03;root.add(torso)
+  const front=new THREE.Mesh(new THREE.BoxGeometry(.34,.48,.05),apron);front.position.set(0,.9,.23);root.add(front)
+  const pocket=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.02),mat('#d9741f',.7));pocket.position.set(0,.82,.262);root.add(pocket)
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.215,16,12),skin);head.position.y=1.58;root.add(head)
+  const cap=new THREE.Mesh(new THREE.CylinderGeometry(.2,.225,.12,16),capMat);cap.position.y=1.76;root.add(cap)
+  const brim=new THREE.Mesh(new THREE.BoxGeometry(.26,.03,.2),capMat);brim.position.set(0,1.71,.2);root.add(brim)
+  const arms:THREE.Group[]=[],legs:THREE.Group[]=[]
+  for(const side of [-1,1]){
+   const arm=new THREE.Group();arm.position.set(side*.31,1.3,0);const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.28,3,9),shirt);sleeve.position.y=-.17;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),skin);hand.position.y=-.37;arm.add(hand);root.add(arm);arms.push(arm)
+   const leg=new THREE.Group();leg.position.set(side*.13,.66,0);const trouser=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.4,3,10),pants);trouser.position.y=-.27;leg.add(trouser);const shoe=new THREE.Mesh(new THREE.BoxGeometry(.15,.09,.25),dark);shoe.position.set(0,-.61,.05);leg.add(shoe);root.add(leg);legs.push(leg)
+  }
+  root.position.set(5.2,0,16.08);root.rotation.y=Math.PI;root.userData.role='restocker';root.userData.arms=arms;root.userData.legs=legs;root.userData.walk=0;root.traverse(o=>{if((o as THREE.Mesh).isMesh)(o as THREE.Mesh).castShadow=true});return root
+ }
+ private pickRestockJob():{index:number;parcel:DeliveryPackage;product:StockItem;fixture:PlacedFixture}|undefined{
+  for(let index=0;index<this.deliveries.length;index++){
+   const parcel=this.deliveries[index],product=products.find(item=>item.id===parcel.id)
+   if(!product||parcel.qty<=0)continue
+   if(product.qty+parcel.qty>product.max)continue
+   const fixture=this.fixtures.filter(f=>!f.house&&!f.upper&&this.fixtureAccepts(f,product)&&f.displayedProducts.length+parcel.qty<=this.fixtureDisplayCapacity(f.id)).sort((a,b)=>Math.hypot(a.x-5.2,a.z-16.2)-Math.hypot(b.x-5.2,b.z-16.2))[0]
+   if(fixture)return{index,parcel,product,fixture}
+  }
+  return undefined
+ }
+ private walkRestocker(dt:number,speed=2.5):boolean{
+  const mesh=this.restockerMesh;if(!mesh)return true
+  const legs=mesh.userData.legs as THREE.Group[],arms=mesh.userData.arms as THREE.Group[]
+  while(this.restockerPathIndex<this.restockerPath.length){
+   const wp=this.restockerPath[this.restockerPathIndex],dx=wp.x-mesh.position.x,dz=wp.z-mesh.position.z,dist=Math.hypot(dx,dz)
+   if(dist<.28){this.restockerPathIndex++;continue}
+   const step=Math.min(dist,speed*dt);mesh.position.x+=dx/dist*step;mesh.position.z+=dz/dist*step;mesh.rotation.y=Math.atan2(dx,dz)
+   const walk=(mesh.userData.walk??0)+dt*9.5;mesh.userData.walk=walk;legs[0].rotation.x=Math.sin(walk)*.55;legs[1].rotation.x=-Math.sin(walk)*.55
+   if(!this.restockerParcel){arms[0].rotation.x=-Math.sin(walk)*.4;arms[1].rotation.x=Math.sin(walk)*.4}
+   return false
+  }
+  return true
+ }
+ private finishRestockerShift():void{
+  if(this.restockerThrow){const thrown=this.restockerThrow;thrown.mesh.parent?.remove(thrown.mesh);this.disposeProductMesh(thrown.mesh);this.restockerThrow=undefined}
+  const parcel=this.restockerParcel;this.restockerParcel=undefined;this.restockerFixture=undefined
+  if(parcel){parcel.mesh.parent?.remove(parcel.mesh);parcel.mesh.userData.cartonOpened=false;const flaps=parcel.mesh.userData.cartonFlaps as THREE.Group[]|undefined;if(flaps){flaps[0].rotation.x=0;flaps[1].rotation.x=0}parcel.mesh.rotation.set(0,0,0);parcel.mesh.scale.setScalar(1)
+   if(parcel.qty>0){this.scene.add(parcel.mesh);this.deliveries.push({id:parcel.id,qty:parcel.qty,mesh:parcel.mesh});this.positionDeliveryParcels()}else{this.scene.add(parcel.mesh);this.disposeProductMesh(parcel.mesh)}
+  }
+  if(this.restockerMesh){this.scene.remove(this.restockerMesh);this.restockerMesh=undefined}
+  this.restockerState='idle';this.restockerPath=[];this.restockerPathIndex=0;this.restockerWait=.6
+  this.toast('Stock clerk shift finished. Hire another stock clerk from the store office.');this.publish()
+ }
+ private updateRestocker(dt:number):void{
+  if(this.restockerSeconds<=0&&!this.restockerMesh&&!this.restockerThrow)return
+  if(this.restockerSeconds>0){this.restockerSeconds=Math.max(0,this.restockerSeconds-dt);if(this.restockerSeconds===0){this.finishRestockerShift();return}}
+  const mesh=this.restockerMesh;if(!mesh)return
+  const arms=mesh.userData.arms as THREE.Group[],legs=mesh.userData.legs as THREE.Group[]
+  const carryArms=()=>{for(const arm of arms)arm.rotation.x=-1.05}
+  const idleLimbs=()=>{mesh.userData.walk=0;for(const leg of legs)leg.rotation.x*=.7;for(const arm of arms)arm.rotation.x*=.7}
+  if(this.restockerThrow){
+   const thrown=this.restockerThrow;thrown.t+=dt/.5
+   const t=Math.min(1,thrown.t),pos=thrown.from.clone().lerp(thrown.to,t);pos.y+=Math.sin(Math.PI*t)*1.1;thrown.mesh.position.copy(pos);thrown.mesh.rotation.x+=dt*4.5;thrown.mesh.rotation.z+=dt*2.3
+   if(thrown.t>=1){thrown.mesh.parent?.remove(thrown.mesh);this.disposeProductMesh(thrown.mesh);this.restockerThrow=undefined}
+  }
+  if(this.restockerState==='to-dock'){
+   if(this.walkRestocker(dt)){this.restockerState='idle';this.restockerWait=.2;mesh.rotation.y=Math.PI;idleLimbs()}
+   return
+  }
+  if(this.restockerState==='idle'){
+   idleLimbs();mesh.rotation.y+=(Math.PI-mesh.rotation.y)*Math.min(1,dt*4)
+   if(Math.hypot(mesh.position.x-5.2,mesh.position.z-16.08)>.9){const start=mesh.position.clone(),door=new THREE.Vector3(0,0,15);this.restockerPath=[...this.findShopperPath(start,door),door.clone(),new THREE.Vector3(5.2,0,16.08)];this.restockerPathIndex=0;this.restockerState='to-dock';return}
+   this.restockerWait-=dt;if(this.restockerWait>0)return
+   this.restockerWait=.6
+   const job=this.pickRestockJob();if(!job)return
+   this.deliveries.splice(job.index,1);this.positionDeliveryParcels()
+   job.parcel.mesh.parent?.remove(job.parcel.mesh);mesh.add(job.parcel.mesh);job.parcel.mesh.position.set(0,.78,.4);job.parcel.mesh.rotation.set(0,0,0);job.parcel.mesh.scale.setScalar(.95)
+   this.restockerParcel={id:job.product.id,qty:job.parcel.qty,mesh:job.parcel.mesh};this.restockerFixture=job.fixture
+   const approach=this.getFixtureApproachPoint(job.fixture,new THREE.Vector3(0,0,15))??new THREE.Vector3(job.fixture.x,0,job.fixture.z),door=new THREE.Vector3(0,0,15)
+   this.restockerPath=[door.clone(),...this.findShopperPath(door,approach),approach.clone()];this.restockerPathIndex=0;this.restockerState='to-shelf';carryArms()
+   return
+  }
+  if(this.restockerState==='to-shelf'){
+   carryArms()
+   if(this.walkRestocker(dt)){const fixture=this.restockerFixture;if(fixture)mesh.rotation.y=Math.atan2(fixture.x-mesh.position.x,fixture.z-mesh.position.z);idleLimbs();this.restockerState='stocking';this.restockerTimer=.65}
+   return
+  }
+  if(this.restockerState==='stocking'){
+   this.restockerTimer-=dt;arms[0].rotation.x=-1.2+Math.sin(this.t*14)*.22
+   if(this.restockerTimer>0)return
+   const parcel=this.restockerParcel,fixture=this.restockerFixture,product=parcel?products.find(item=>item.id===parcel.id):undefined
+   if(parcel&&fixture&&product){
+    const room=Math.max(0,this.fixtureDisplayCapacity(fixture.id)-fixture.displayedProducts.length),stockRoom=Math.max(0,product.max-product.qty),amount=Math.min(parcel.qty,room,stockRoom)
+    if(amount>0){this.addShelfProducts(product,amount,fixture,new THREE.Vector3(mesh.position.x,1.15,mesh.position.z));product.qty+=amount;parcel.qty-=amount}
+   }
+   if(parcel&&parcel.qty>0){const carton=parcel.mesh;mesh.remove(carton);carton.rotation.set(0,0,0);carton.scale.setScalar(1);this.scene.add(carton);this.deliveries.push({id:parcel.id,qty:parcel.qty,mesh:carton});this.positionDeliveryParcels();this.restockerParcel=undefined}
+   else if(parcel){parcel.mesh.userData.cartonOpened=true;const flaps=parcel.mesh.userData.cartonFlaps as THREE.Group[]|undefined;if(flaps){flaps[0].rotation.x=1.5;flaps[1].rotation.x=-1.5}}
+   this.restockerFixture=undefined
+   if(this.restockerParcel){const start=mesh.position.clone(),door=new THREE.Vector3(0,0,15);this.restockerPath=[...this.findShopperPath(start,door),door.clone(),new THREE.Vector3(-3.2,0,17.0)];this.restockerPathIndex=0;this.restockerState='to-bin'}
+   else{this.restockerState='idle';this.restockerWait=.7}
+   return
+  }
+  if(this.restockerState==='to-bin'){
+   carryArms()
+   if(this.walkRestocker(dt)){
+    const parcel=this.restockerParcel;this.restockerParcel=undefined
+    if(parcel){const from=parcel.mesh.getWorldPosition(new THREE.Vector3());if(parcel.mesh.parent!==this.scene){parcel.mesh.parent?.remove(parcel.mesh);this.scene.add(parcel.mesh)}parcel.mesh.position.copy(from);this.restockerThrow={mesh:parcel.mesh,from,to:new THREE.Vector3(-3.2,.98,18.2),t:0}}
+    this.restockerState='idle';this.restockerWait=1.2;this.restockerPath=[];idleLimbs();mesh.rotation.y=.2
+   }
+  }
+ }
  private updateCashier(dt:number):void{if(this.cashierSeconds<=0)return;this.cashierSeconds=Math.max(0,this.cashierSeconds-dt);if(this.cashierSeconds===0){this.staff=0;if(this.cashierMesh){this.scene.remove(this.cashierMesh);this.cashierMesh=undefined}this.toast('Cashier shift finished. Rent another one from the store office.');this.publish()}}
  expand():void{if(this.level>=3){this.toast('The store is fully expanded');return}const cost=this.level===1?1200:2400;if(this.cash<cost){this.toast(`Expansion needs ₹${cost}`);return}this.cash-=cost;this.dayCosts+=cost;this.level++;this.toast(`Store expanded to level ${this.level}! More shoppers will visit. Buy and place the aisles you want.`);this.publish()}
- step(dt:number):void{this.checkCashEvent();const move=this.input.move,look=this.input.takeLook();this.yaw-=look.x;this.pitch=clamp(this.pitch+look.y,-.85,1.05);this.updateCashier(dt);this.updateCleaner(dt);if(this.mode==='playing'){this.dayElapsed+=dt;if(this.dayElapsed>=this.dayLength){this.dayElapsed-=this.dayLength;this.advanceDay()}this.updateNeeds(dt);this.updateVentures(dt);this.autosaveElapsed+=dt;if(this.autosaveElapsed>=2){this.autosaveElapsed%=2;this.persistGameState()}this.shortageElapsed+=dt*60;if(this.shortageElapsed>=5*60*60)this.announceShortage()}if(this.mode!=='playing'||this.computerOpen){this.input.consume('interact');this.input.consume('camera');this.input.consume('throw');this.input.consume('rotate');this.input.consume('fridge');return}
+ step(dt:number):void{this.checkCashEvent();const move=this.input.move,look=this.input.takeLook();this.yaw-=look.x;this.pitch=clamp(this.pitch+look.y,-.85,1.05);this.updateCashier(dt);this.updateCleaner(dt);this.updateRestocker(dt);if(this.mode==='playing'){this.dayElapsed+=dt;if(this.dayElapsed>=this.dayLength){this.dayElapsed-=this.dayLength;this.advanceDay()}this.updateNeeds(dt);this.updateVentures(dt);this.autosaveElapsed+=dt;if(this.autosaveElapsed>=2){this.autosaveElapsed%=2;this.persistGameState()}this.shortageElapsed+=dt*60;if(this.shortageElapsed>=5*60*60)this.announceShortage()}if(this.mode!=='playing'||this.computerOpen){this.input.consume('interact');this.input.consume('camera');this.input.consume('throw');this.input.consume('rotate');this.input.consume('fridge');return}
   if(this.input.consume('camera'))this.setCamera()
   if(this.driving){
    this.updateDriving(dt,move)
@@ -207,7 +316,7 @@ export class Game {
    if(this.input.consume('rotate'))this.rotateFixture()
    if(this.input.consume('fridge'))this.toggleFridge()
   }
-  const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper(this.freeParkingSpot()>=0&&Math.random()<.55)}
+  const cleanlinessPenalty=Math.floor(this.wasteMeshes.length/5),customerLimit=Math.max(1,Math.min(3+this.level,7)-cleanlinessPenalty);this.spawn-=dt;if(this.shopOpen&&this.spawn<=0&&this.shoppers.length<customerLimit&&this.freeParkingSpot()>=0){this.spawn=6+Math.random()*11+Math.max(0,this.shoppers.length-3)*1.4+this.wasteMeshes.length*.28;this.spawnShopper(true)}
   this.updateShopperBrowsePacing(dt);this.updateShoppers(dt);this.updateUnattendedCheckout(dt);this.updateThief(dt);this.updateEntranceDoors(dt);this.publishElapsed+=dt;if(this.publishElapsed>=.1){this.publishElapsed=0;this.publish()}
  }
  render(_alpha:number,dt:number):void{
@@ -237,16 +346,27 @@ export class Game {
    this.playerMesh.visible=false
    if(this.model)this.model.visible=false
   }else if(this.driving&&this.personalCar){
-   const car=this.personalCar,carFwdX=Math.sin(car.heading),carFwdZ=Math.cos(car.heading)
+   const car=this.personalCar,sinH=Math.sin(car.heading),cosH=Math.cos(car.heading),carFwdX=sinH,carFwdZ=cosH,rightX=cosH,rightZ=-sinH
    this.playerMesh.visible=false;if(this.model)this.model.visible=false
-   if(this.cameraMode==='first'){
-    const cosH=Math.cos(car.heading),sinH=Math.sin(car.heading),lx=-.4,ly=1.17,lz=-.36
-    const eye=this.scratchEye.set(car.x+lx*cosH+lz*sinH,ly,car.z-lx*sinH+lz*cosH)
+   const carEye=(lx:number,ly:number,lz:number)=>this.scratchEye.set(car.x+lx*rightX+lz*carFwdX,ly,car.z+lx*rightZ+lz*carFwdZ)
+   if(this.carView==='COCKPIT'){
+    const eye=carEye(-.4,1.17,-.36)
     const lookDir=this.scratchLook.set(forward.x*Math.cos(this.pitch),Math.sin(this.pitch),forward.z*Math.cos(this.pitch))
     this.camera.position.copy(eye);this.cameraAim.copy(this.scratchTarget.copy(eye).addScaledVector(lookDir,6));this.camera.lookAt(this.cameraAim);this.cameraReady=true
+   }else if(this.carView==='BONNET'){
+    const eye=carEye(0,1.42,1.02)
+    const lookDir=this.scratchLook.set(forward.x*Math.cos(this.pitch),Math.sin(this.pitch),forward.z*Math.cos(this.pitch))
+    this.camera.position.copy(eye);this.cameraAim.copy(this.scratchTarget.copy(eye).addScaledVector(lookDir,8));this.camera.lookAt(this.cameraAim);this.cameraReady=true
+   }else if(this.carView==='FRONT'){
+    const eye=carEye(1.15,1.75,6.0),look=this.scratchTarget.set(car.x+carFwdX*.2,.95,car.z+carFwdZ*.2)
+    this.camera.position.copy(eye);this.cameraAim.copy(look);this.camera.lookAt(look);this.cameraReady=true
+   }else if(this.carView==='SIDE'){
+    const eye=carEye(6.1,1.8,.2),look=this.scratchTarget.set(car.x,.95,car.z)
+    this.camera.position.copy(eye);this.cameraAim.copy(look);this.camera.lookAt(look);this.cameraReady=true
    }else{
-    const eye=this.scratchEye.set(car.x+Math.sin(this.yaw)*6.2,clamp(2.7-this.pitch*3.2,1.3,5.2),car.z+Math.cos(this.yaw)*6.2)
-    const look=this.scratchTarget.set(car.x+carFwdX*1.6,1.05,car.z+carFwdZ*1.6)
+    const high=this.carView==='HIGH',dist=high?9.6:6.2
+    const eye=this.scratchEye.set(car.x+Math.sin(this.yaw)*dist,clamp((high?5.2:2.8)-this.pitch*(high?4:3.2),high?2.2:1.3,high?9:5.2),car.z+Math.cos(this.yaw)*dist)
+    const look=this.scratchTarget.set(car.x+carFwdX*(high?2.2:1.6),1.05,car.z+carFwdZ*(high?2.2:1.6))
     this.camera.position.copy(eye);this.cameraAim.copy(look);this.camera.lookAt(look);this.cameraReady=true
    }
   }else if(this.cameraMode==='first'){
@@ -340,7 +460,7 @@ export class Game {
   this.publish()
  }
  private interactionPrompt():string{
-  if(this.driving)return'Driving your car · W / S drive · A / D steer · E to get out · C camera'
+  if(this.driving)return`Driving your car · W / S drive · A / D steer · C camera (${this.carView}) · E to get out`
   if(this.inHouse){
    const p=this.player
    if(Math.hypot(p.x-HOUSE_SPOTS.exit.x,p.z-HOUSE_SPOTS.exit.z)<1.4)return'Press SCAN / USE to go outside'
@@ -405,7 +525,57 @@ export class Game {
   const mesh=this.carrying.mesh;mesh.parent?.remove(mesh);this.disposeProductMesh(mesh);this.carrying=undefined;this.carryMesh=undefined;this.carryHands?.parent?.remove(this.carryHands);this.carryHands=undefined
   this.audio.play('pickup');this.toast('Empty carton recycled. The stockroom is clear.');this.persistGameState();this.publish()
  }
- private productLabel(p:StockItem):THREE.MeshStandardMaterial{let material=productLabelCache.get(p.id);if(material)return material;const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d')!;ctx.fillStyle='#fff7df';ctx.fillRect(0,0,256,256);ctx.fillStyle=p.color;ctx.fillRect(0,0,512,88);ctx.fillStyle='#fff';ctx.font='bold 27px system-ui';ctx.textAlign='center';ctx.fillText('NAMASTE',128,34);ctx.fillStyle='#143f36';ctx.font='bold 22px system-ui';const words=p.name.toUpperCase().split(' ');let line='';const rows:string[]=[];for(const word of words){const next=line?`${line} ${word}`:word;if(next.length>14&&line){rows.push(line);line=word}else line=next}if(line)rows.push(line);rows.slice(0,2).forEach((text,i)=>ctx.fillText(text,256,210+i*52,476));ctx.fillStyle='#e3ba54';ctx.fillRect(80,350,352,16);ctx.fillStyle='#285b43';ctx.font='bold 32px system-ui';ctx.fillText(`${p.category.toUpperCase()}  •  ${p.id==='rice'?'1 KG':'FRESH'}`,256,430,476);ctx.fillStyle='#40544c';ctx.font='26px system-ui';ctx.fillText(`MRP ₹${p.price}`,256,482);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;material=new THREE.MeshStandardMaterial({map:texture,roughness:.86,side:THREE.DoubleSide});productLabelCache.set(p.id,material);return material}
+ private productLabel(p:StockItem):THREE.MeshStandardMaterial{
+  let material=productLabelCache.get(p.id);if(material)return material
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;const ctx=canvas.getContext('2d')!
+  const shade=(hex:string,f:number):string=>{const n=parseInt(hex.slice(1),16),r=Math.min(255,Math.round(((n>>16)&255)*f)),g=Math.min(255,Math.round(((n>>8)&255)*f)),b=Math.min(255,Math.round((n&255)*f));return `rgb(${r},${g},${b})`}
+  const main=p.color,dark=shade(main,.62),light=shade(main,1.14)
+  ctx.textAlign='left'
+  ctx.fillStyle='#fbf5e4';ctx.fillRect(0,0,512,512)
+  const gradient=typeof ctx.createLinearGradient==='function'?ctx.createLinearGradient(0,0,512,92):null
+  if(gradient){gradient.addColorStop(0,shade(main,.9));gradient.addColorStop(.55,main);gradient.addColorStop(1,dark);ctx.fillStyle=gradient}else ctx.fillStyle=main
+  ctx.fillRect(0,0,512,92)
+  ctx.fillStyle='rgba(255,255,255,.15)'
+  for(let x=8;x<512;x+=62)ctx.fillRect(x,0,20,92)
+  ctx.fillStyle='#fffaf0';ctx.font='900 38px system-ui';ctx.fillText('NAMASTE',26,52,290)
+  ctx.font='700 12px system-ui';ctx.fillText('FRESH MARKET  ·  SINCE 2026',28,76,300)
+  ctx.fillStyle='#fff8e8';ctx.fillRect(438,15,60,60)
+  ctx.fillStyle=dark;ctx.fillRect(445,22,46,46)
+  ctx.fillStyle='#fff8e8';ctx.textAlign='center';ctx.font='900 32px system-ui';ctx.fillText('N',468,62,42)
+  ctx.fillStyle=dark;ctx.fillRect(0,92,512,10)
+  ctx.fillStyle=light;ctx.fillRect(0,92,512,4)
+  ctx.fillStyle='#fffdf6';ctx.fillRect(26,118,460,306)
+  ctx.fillStyle='#e7dcc2';ctx.fillRect(26,118,460,3);ctx.fillRect(26,421,460,3);ctx.fillRect(26,118,3,306);ctx.fillRect(483,118,3,306)
+  ctx.fillStyle=light;ctx.fillRect(44,136,5,60)
+  ctx.fillStyle='#1d8a45';ctx.fillRect(56,140,30,30)
+  ctx.fillStyle='#fffdf6';ctx.fillRect(60,144,22,22)
+  ctx.fillStyle='#1d8a45';ctx.fillRect(65,149,12,12)
+  ctx.fillStyle=main;ctx.fillRect(322,140,142,32)
+  ctx.fillStyle='#fffaf0';ctx.textAlign='center';ctx.font='800 15px system-ui';ctx.fillText(p.category.toUpperCase(),393,162,132)
+  const words=p.name.toUpperCase().split(' '),lines:string[]=[];let line=''
+  for(const word of words){const next=line?`${line} ${word}`:word;if(next.length>12&&line){lines.push(line);line=word}else line=next}
+  if(line)lines.push(line)
+  ctx.fillStyle='#1c3630';ctx.textAlign='center';ctx.font='900 52px system-ui'
+  lines.slice(0,2).forEach((text,i)=>ctx.fillText(text,256,248+i*58,416))
+  ctx.fillStyle=main;ctx.fillRect(176,336,160,7)
+  ctx.fillStyle=dark;ctx.fillRect(196,343,120,3)
+  ctx.fillStyle='#f1e7cf';ctx.fillRect(48,372,150,44)
+  ctx.fillStyle=dark;ctx.font='800 19px system-ui';ctx.fillText(`NET ${(p.unit??'1 pc').toUpperCase()}`,123,400,138)
+  ctx.fillStyle='#fffdf6';ctx.fillRect(344,370,124,50)
+  ctx.fillStyle='#1c2a26';let barX=350
+  for(let i=0;i<18;i++){const w=i%3===0?5:2;ctx.fillRect(barX,376,w,30);barX+=w+2}
+  ctx.fillStyle='#59675f';ctx.font='700 10px system-ui';ctx.fillText('SCAN · STORE · SMILE',406,416,116)
+  ctx.fillStyle='#59675f';ctx.font='700 11px system-ui';ctx.fillText('FSSAI LIC. 10012345678901 · STORE IN A COOL DRY PLACE',256,443,460)
+  ctx.fillStyle='#fff7df';ctx.fillRect(0,450,512,62)
+  ctx.fillStyle=main;ctx.fillRect(24,465,28,28)
+  ctx.fillStyle='#fff7df';ctx.font='900 15px system-ui';ctx.fillText('₹',38,485,20)
+  ctx.fillStyle=dark;ctx.fillRect(418,466,70,30)
+  ctx.fillStyle='#fff7df';ctx.font='800 12px system-ui';ctx.fillText('BEST BUY',453,486,64)
+  ctx.fillStyle='#40544c';ctx.font='26px system-ui';ctx.fillText(`MRP ₹${p.price}`,256,482)
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace
+  material=new THREE.MeshStandardMaterial({map:texture,roughness:.5,metalness:.02,side:THREE.DoubleSide})
+  productLabelCache.set(p.id,material);return material
+ }
  private refreshProductPriceLabel(p:StockItem):void{const material=productLabelCache.get(p.id),canvas=material?.map?.image as HTMLCanvasElement|undefined,ctx=canvas?.getContext?.('2d');if(!material||!ctx)return;ctx.fillStyle='#fff7df';ctx.fillRect(0,450,512,62);ctx.fillStyle='#40544c';ctx.font='26px system-ui';ctx.textAlign='center';ctx.fillText(`MRP ₹${p.price}`,256,482);material.map!.needsUpdate=true}
  private productTemplate(p:StockItem):ProductTemplate{
   let template=productTemplateCache.get(p.id);if(template)return template
@@ -428,70 +598,121 @@ export class Game {
   return group
  }
  private buildProductMeshRaw(p:StockItem):THREE.Group{
-  const group=new THREE.Group(),surface=mat(p.color,.48),dark=mat('#62462c'),label=this.productLabel(p)
+  const group=new THREE.Group(),surface=mat(p.color,.46),dark=mat('#5b4530'),label=this.productLabel(p)
   const add=(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh}
   const sticker=(w:number,h:number,x=0,y=.18,z=.11)=>add(new THREE.PlaneGeometry(w,h),label,x,y,z)
+  const foil=(color:string)=>new THREE.MeshStandardMaterial({color,roughness:.26,metalness:.7})
+  const gloss=(color:string,rough=.24)=>new THREE.MeshPhysicalMaterial({color,roughness:rough,metalness:.04,clearcoat:.6})
+  const wrapMat=(color:string,opacity:number)=>new THREE.MeshPhysicalMaterial({color,transparent:true,opacity,roughness:.15,clearcoat:.4,depthWrite:false})
   const form=p.form??'box'
   if(form==='bag'||form==='sachet'){
-   const h=form==='bag'?.38:.31,w=form==='bag'?.26:.24
-   add(new THREE.BoxGeometry(w,h,.16,2,3,2),surface,0,h/2,0)
-   add(new THREE.BoxGeometry(w+.025,.035,.17),dark,0,h-.01,0)
-   add(new THREE.BoxGeometry(w+.018,.025,.17),surface,0,.015,0)
-   sticker(w*.76,h*.48,0,h*.52,.086)
-   for(const x of [-w*.34,w*.34])add(new THREE.BoxGeometry(.018,.028,.018),mat('#e4c36c'),x,h-.045,.09)
+   const pouch=form==='bag',w=pouch?.27:.245,h=pouch?.39:.32,depth=.17
+   const geo=new THREE.BoxGeometry(w,h,depth,4,8,3),pos=geo.attributes.position as THREE.BufferAttribute
+   for(let i=0;i<pos.count;i++){const x=pos.getX(i),y=pos.getY(i),t=Math.min(1,Math.max(0,(y+h/2)/h)),puff=Math.pow(Math.sin(Math.PI*t),.55)*Math.sqrt(Math.max(.14,1-.8*Math.pow(x/(w/2),2)));pos.setZ(i,pos.getZ(i)*(.32+1.02*puff))}
+   geo.computeVertexNormals();add(geo,surface,0,h/2,0)
+   add(new THREE.BoxGeometry(w+.035,.034,.065),dark,0,h+.002,0)
+   for(let i=0;i<7;i++)add(new THREE.BoxGeometry(.02,.022,.055),surface,(i/6-.5)*(w-.02),h+.024,0)
+   add(new THREE.BoxGeometry(w+.03,.03,.14),mat('#4d3a28',.7),0,.014,0)
+   if(pouch)add(new THREE.BoxGeometry(.05,.018,.075),mat('#2f241a',.6),0,h-.018,0)
+   add(new THREE.BoxGeometry(w*.78,.02,.02),foil('#f4d47c'),0,h*.27,.105)
+   sticker(w*.72,h*.44,0,h*.54,.114)
   }else if(form==='bottle'){
-   const bottle=add(new THREE.CylinderGeometry(.095,.125,.32,12),new THREE.MeshPhysicalMaterial({color:p.color,roughness:.28,metalness:.04,clearcoat:.35}),0,.20,0)
-   bottle.scale.set(1,1,1)
-   add(new THREE.CylinderGeometry(.06,.075,.09,12),surface,0,.405,0)
-   add(new THREE.CylinderGeometry(.065,.065,.045,12),mat('#476b68',.35),0,.47,0)
-   add(new THREE.CylinderGeometry(.101,.12,.12,12),mat('#f6ead1',.58),0,.20,0)
-   sticker(.16,.105,0,.20,.112)
+   const profile=[[0,0],[.082,0],[.118,.014],[.125,.045],[.125,.19],[.118,.245],[.1,.3],[.072,.335],[.06,.36],[.058,.4],[.066,.41],[.066,.435]].map(([x,y])=>new THREE.Vector2(x,y))
+   add(new THREE.LatheGeometry(profile,22),gloss(p.color,.2),0,0,0)
+   add(new THREE.CylinderGeometry(.127,.127,.118,22),mat('#f8efd9',.55),0,.164,0)
+   add(new THREE.CylinderGeometry(.129,.129,.012,22),mat('#dcc9a0',.5),0,.105,0)
+   add(new THREE.CylinderGeometry(.129,.129,.01,22),mat('#dcc9a0',.5),0,.224,0)
+   sticker(.155,.1,0,.164,.1285)
+   add(new THREE.CylinderGeometry(.071,.066,.025,16),mat('#f3ead6',.4),0,.402,0)
+   add(new THREE.CylinderGeometry(.07,.066,.048,18),new THREE.MeshPhysicalMaterial({color:'#263c42',roughness:.28,metalness:.18,clearcoat:.45}),0,.452,0)
+   for(let i=0;i<12;i++){const a=i/12*Math.PI*2;const rib=add(new THREE.BoxGeometry(.008,.036,.012),mat('#1b2d32',.32),Math.cos(a)*.068,.452,Math.sin(a)*.068);rib.rotation.y=-a}
+   add(new THREE.CylinderGeometry(.063,.063,.008,18),mat('#33505a',.3),0,.478,0)
   }else if(form==='can'){
-   add(new THREE.CylinderGeometry(.105,.105,.30,16),new THREE.MeshStandardMaterial({color:p.color,roughness:.35,metalness:.45}),0,.16,0)
-   add(new THREE.CylinderGeometry(.106,.106,.018,16),mat('#c7c9c5',.3),0,.315,0)
-   add(new THREE.CylinderGeometry(.106,.106,.018,16),mat('#b7bcb8',.32),0,.005,0)
-   sticker(.18,.16,0,.17,.106)
+   add(new THREE.CylinderGeometry(.105,.105,.28,24),new THREE.MeshStandardMaterial({color:p.color,roughness:.26,metalness:.58}),0,.165,0)
+   add(new THREE.CylinderGeometry(.1,.105,.024,24),mat('#cfd4d0',.25),0,.017,0)
+   add(new THREE.CylinderGeometry(.101,.105,.022,24),mat('#d5dad6',.25),0,.314,0)
+   add(new THREE.CylinderGeometry(.101,.101,.008,24),mat('#dfe3df',.28),0,.329,0)
+   const lip=add(new THREE.TorusGeometry(.101,.007,8,26),foil('#eef1ee'),0,.325,0);lip.rotation.x=Math.PI/2
+   const ring=add(new THREE.TorusGeometry(.106,.006,6,26),foil('#cfd5d1'),0,.008,0);ring.rotation.x=Math.PI/2
+   add(new THREE.BoxGeometry(.052,.008,.078),mat('#d7dcd8',.28),0,.338,.01)
+   const tab=add(new THREE.TorusGeometry(.02,.006,6,14),mat('#d7dcd8',.28),0,.34,.05);tab.rotation.x=Math.PI/2
+   add(new THREE.CylinderGeometry(.011,.011,.012,10),mat('#96a19c',.3),0,.337,-.002)
+   sticker(.18,.16,0,.168,.1058)
   }else if(form==='jar'||form==='tub'){
    const isJar=form==='jar'
-   add(new THREE.CylinderGeometry(isJar?.13:.145,isJar?.13:.12,isJar?.28:.24,14),new THREE.MeshPhysicalMaterial({color:p.color,roughness:isJar?.25:.48,metalness:.02,clearcoat:.25}),0,isJar?.16:.13,0)
-   add(new THREE.CylinderGeometry(isJar?.135:.15,isJar?.135:.15,.045,14),mat(isJar?'#e6c05d':'#f2e7cf',.42),0,isJar?.325:.265,0)
-   sticker(.18,.13,0,isJar?.17:.14,.13)
+   if(isJar){
+    const profile=[[0,0],[.108,0],[.128,.018],[.13,.06],[.13,.22],[.12,.255],[.102,.27],[.102,.292]].map(([x,y])=>new THREE.Vector2(x,y))
+    add(new THREE.LatheGeometry(profile,20),gloss(p.color,.2),0,0,0)
+    add(new THREE.CylinderGeometry(.131,.131,.11,20),mat('#f8efd9',.55),0,.152,0)
+    add(new THREE.CylinderGeometry(.133,.133,.011,20),mat('#d9b25a',.4),0,.1,0)
+    add(new THREE.CylinderGeometry(.133,.133,.011,20),mat('#d9b25a',.4),0,.208,0)
+    sticker(.175,.115,0,.154,.1335)
+    add(new THREE.CylinderGeometry(.11,.11,.044,20),mat('#d9a94a',.35),0,.3,0)
+    for(let i=0;i<14;i++){const a=i/14*Math.PI*2;add(new THREE.BoxGeometry(.01,.034,.012),mat('#b88b39',.4),Math.cos(a)*.11,.3,Math.sin(a)*.11).rotation.y=-a}
+    add(new THREE.CylinderGeometry(.114,.114,.012,20),mat('#f0d58a',.35),0,.326,0)
+    add(new THREE.CylinderGeometry(.03,.03,.012,12),mat('#8a6a2e',.4),0,.338,0)
+   }else{
+    const profile=[[0,0],[.112,0],[.14,.028],[.15,.09],[.15,.2],[.142,.235],[.112,.25]].map(([x,y])=>new THREE.Vector2(x,y))
+    add(new THREE.LatheGeometry(profile,22),gloss(p.color,.42),0,0,0)
+    add(new THREE.CylinderGeometry(.153,.153,.034,22),mat('#f4ead2',.42),0,.262,0)
+    const rim=add(new THREE.TorusGeometry(.15,.01,8,26),mat('#e2d4b4',.4),0,.278,0);rim.rotation.x=Math.PI/2
+    add(new THREE.CylinderGeometry(.03,.036,.014,12),mat('#d9c8a2',.45),.07,.285,.03)
+    sticker(.185,.125,0,.13,.1512)
+   }
   }else if(form==='carton'){
-   add(new THREE.BoxGeometry(.26,.31,.18),surface,0,.16,0)
-   add(new THREE.CylinderGeometry(.005,.19,.13,4),surface,0,.38,0)
-   add(new THREE.BoxGeometry(.11,.025,.11),mat('#f4eee0',.45),0,.45,0)
-   sticker(.19,.17,0,.18,.096)
+   add(new THREE.BoxGeometry(.25,.3,.16,2,4,2),surface,0,.15,0)
+   add(new THREE.BoxGeometry(.256,.032,.166),mat('#fbf3e0',.55),0,.032,0)
+   const roofShape=new THREE.Shape();roofShape.moveTo(-.125,0);roofShape.lineTo(.125,0);roofShape.lineTo(0,.095);roofShape.closePath()
+   const roofGeometry=new THREE.ExtrudeGeometry(roofShape,{depth:.155,bevelEnabled:false});roofGeometry.translate(0,0,-.0775)
+   add(roofGeometry,surface,0,.3,0)
+   add(new THREE.BoxGeometry(.05,.022,.166),mat('#f4eee0',.45),0,.398,0)
+   add(new THREE.CylinderGeometry(.028,.03,.03,16),mat('#2b5f7a',.3),.07,.352,.025)
+   add(new THREE.CylinderGeometry(.033,.033,.008,16),mat('#f4eee0',.4),.07,.369,.025)
+   sticker(.175,.15,0,.17,.0812)
   }else if(form==='loaf'){
-   const loaf=add(new THREE.SphereGeometry(.145,16,12),mat('#c8894e',.8),0,.15,0);loaf.scale.set(.95,.86,1.35)
-   const wrap=add(new THREE.BoxGeometry(.34,.255,.31),new THREE.MeshPhysicalMaterial({color:'#fff4d8',transparent:true,opacity:.22,roughness:.17,depthWrite:false}),0,.15,0);wrap.renderOrder=1
-   sticker(.22,.12,0,.15,.158)
+   const crust=mat(p.color,.76),scoreMat=mat('#f0d39f',.8)
+   const loaf=add(new THREE.SphereGeometry(.155,24,16),crust,0,.15,0);loaf.scale.set(.92,.8,1.42)
+   for(let i=0;i<4;i++){const score=add(new THREE.BoxGeometry(.175,.012,.02),scoreMat,0,.263,-.12+i*.08);score.rotation.y=(i-1.5)*.32}
+   const wrap=add(new THREE.BoxGeometry(.355,.26,.37),wrapMat('#fff4d8',.17),0,.15,0);wrap.renderOrder=1
+   const twist=add(new THREE.BoxGeometry(.06,.02,.03),mat('#e7d9b8',.6),0,.26,.185);twist.rotation.x=.3
+   sticker(.215,.12,0,.15,.188)
   }else if(form==='hat'||form==='cap'){
-   const isCap=form==='cap',crownColor=new THREE.MeshStandardMaterial({color:p.color,roughness:.68}),inner=mat('#292b2d',.92),stitch=mat('#f2e5ca',.72)
+   const isCap=form==='cap',crownColor=new THREE.MeshStandardMaterial({color:p.color,roughness:.66}),inner=mat('#292b2d',.92),stitch=mat('#f2e5ca',.72)
    if(isCap){
-    const crown=add(new THREE.SphereGeometry(.145,20,14,0,Math.PI*2,0,Math.PI/2),crownColor,0,.18,0);crown.scale.set(1,.92,1)
+    const crown=add(new THREE.SphereGeometry(.145,24,16,0,Math.PI*2,0,Math.PI/2),crownColor,0,.18,0);crown.scale.set(1,.92,1)
     add(new THREE.CylinderGeometry(.142,.15,.035,24),inner,0,.12,0)
     const brim=add(new THREE.CylinderGeometry(.19,.19,.025,32,1,false),crownColor,0,.105,.055);brim.scale.set(1,.7,1)
-    add(new THREE.SphereGeometry(.018,8,8),stitch,0,.325,0)
+    const brimRim=add(new THREE.TorusGeometry(.188,.008,6,32),stitch,0,.105,.055);brimRim.rotation.x=Math.PI/2;brimRim.scale.set(1,1,.7)
+    for(let i=0;i<4;i++){const a=i/4*Math.PI*2+Math.PI/4;add(new THREE.SphereGeometry(.008,8,6),inner,Math.cos(a)*.075,.26,Math.sin(a)*.075)}
     const seam=add(new THREE.TorusGeometry(.115,.006,5,24),stitch,0,.20,0);seam.rotation.x=Math.PI/2
+    sticker(.085,.05,0,.205,.143)
    }else{
     const brim=add(new THREE.CylinderGeometry(.22,.22,.035,32),crownColor,0,.045,0);brim.scale.set(1,.78,1)
+    const brimEdge=add(new THREE.TorusGeometry(.218,.01,6,34),stitch,0,.045,0);brimEdge.rotation.x=Math.PI/2;brimEdge.scale.set(1,1,.78)
     add(new THREE.CylinderGeometry(.135,.15,.19,24),crownColor,0,.15,0)
     const top=add(new THREE.SphereGeometry(.14,24,12,0,Math.PI*2,0,Math.PI/2),crownColor,0,.245,0);top.scale.y=.48
     const band=add(new THREE.TorusGeometry(.145,.012,6,24),stitch,0,.105,0);band.rotation.x=Math.PI/2
+    const buckle=add(new THREE.BoxGeometry(.055,.05,.02),mat('#e3bd5c',.3),.1,.11,.11);buckle.rotation.y=.6
    }
    add(new THREE.SphereGeometry(.018,8,8),stitch,0,.32,0)
   }else if(form==='produce'){
-   const fruit=mat(p.color,.62)
-   for(let i=0;i<4;i++){const x=(i%2-.5)*.12,z=(Math.floor(i/2)-.5)*.10;const item=add(new THREE.SphereGeometry(.082,12,10),fruit,x,.085+(i%2)*.012,z);item.scale.set(1,.92,1)}
-   add(new THREE.CylinderGeometry(.012,.02,.055,6),mat('#456d39'),0,.19,0)
+   const fruitA=mat(p.color,.58),fruitB=mat(p.color,.36),leafMat=mat('#3f7a3c',.62),stemMat=mat('#4b6d3a',.7)
+   const spots:[number,number,number][]=[[-.07,.075,-.055],[.07,.075,-.055],[-.07,.075,.055],[.07,.075,.055],[0,.162,0]]
+   spots.forEach(([x,y,z],i)=>{const item=add(new THREE.SphereGeometry(.074,16,12),i%2?fruitB:fruitA,x,y,z);item.scale.set(1,.93,1)})
+   add(new THREE.CylinderGeometry(.01,.014,.06,7),stemMat,0,.215,.01)
+   const leafA=add(new THREE.SphereGeometry(.032,10,7),leafMat,.045,.24,.02);leafA.scale.set(1.7,.32,.85);leafA.rotation.z=-.5
+   const leafB=add(new THREE.SphereGeometry(.028,10,7),leafMat,-.04,.232,-.01);leafB.scale.set(1.6,.3,.8);leafB.rotation.z=.65
+   sticker(.07,.045,.07,.075,.131)
   }else{
-   add(new THREE.BoxGeometry(.28,.32,.2,2,3,2),surface,0,.16,0)
-   add(new THREE.BoxGeometry(.29,.025,.21),dark,0,.325,0)
-   sticker(.2,.19,0,.17,.105)
+   add(new THREE.BoxGeometry(.27,.3,.19,3,4,3),surface,0,.155,0)
+   add(new THREE.BoxGeometry(.278,.034,.198),dark,0,.322,0)
+   add(new THREE.BoxGeometry(.272,.016,.192),mat('#fff3da',.5),0,.012,0)
+   add(new THREE.BoxGeometry(.2,.012,.006),mat('#efe1c4',.55),0,.323,.1)
+   add(new THREE.BoxGeometry(.03,.24,.006),mat('#e6d6b6',.55),.12,.16,.097)
+   sticker(.2,.185,0,.166,.0962)
   }
   return group
  }
-
  private fixtureDisplayCapacity(id:FixtureId):number{return id==='hatstand'?15:24}
  private positionShelfProduct(item:THREE.Group,fixture:PlacedFixture,slot:number):void{if(fixture.id==='hatstand'){const tier=Math.floor(slot/5),index=slot%5,angle=index*Math.PI*2/5;item.position.set(Math.cos(angle)*.48,[.48,1.03,1.58][tier],Math.sin(angle)*.48);item.rotation.y=-angle;item.scale.setScalar(.82);return}const columns=8,row=Math.floor(slot/columns),column=slot%columns;if(fixture.id==='produce'){item.position.set((column-(columns-1)/2)*.2,.73,(row-1)*.25)}else{const heights=fixture.id==='fridge'?[.44,.93,1.42]:[.29,.87,1.45],spacing=fixture.id==='fridge'?.2:.185;item.position.set((column-(columns-1)/2)*spacing,heights[Math.min(row,2)],fixture.id==='fridge'?.20:.14)}item.rotation.set(0,0,0)}
  private reflowFixtureProducts(fixture:PlacedFixture):void{
@@ -502,7 +723,7 @@ export class Game {
   }
   fixture.displayCount=fixture.displayedProducts.length
  }
- private addShelfProducts(p:StockItem,amount:number,fixture:PlacedFixture):void{
+ private addShelfProducts(p:StockItem,amount:number,fixture:PlacedFixture,origin?:THREE.Vector3):void{
   if(!this.fixtureAccepts(fixture,p))return
   const availableSlots=Math.max(0,this.fixtureDisplayCapacity(fixture.id)-fixture.displayedProducts.length)
   const count=Math.min(Math.max(0,Math.floor(amount)),availableSlots)
@@ -512,7 +733,7 @@ export class Game {
    const target=item.position.clone(),scale=item.scale.x
    if(this.mode==='playing'){
     fixture.mesh.updateWorldMatrix(true,false)
-    const hand=new THREE.Vector3(this.player.x,1.3,this.player.z+.45),from=fixture.mesh.worldToLocal(hand)
+    const hand=origin?origin.clone():new THREE.Vector3(this.player.x,1.3,this.player.z+.45),from=fixture.mesh.worldToLocal(hand)
     item.position.copy(from);item.scale.setScalar(.08)
     this.stockAnimations.push({mesh:item,from,to:target,elapsed:-i*.045,duration:.42,scale})
    }
@@ -1057,7 +1278,24 @@ export class Game {
   this.publish()
  }
  private makeShopper(profile:ShopperProfile):{root:THREE.Group;basket:THREE.Group;arms:THREE.Group[];legs:THREE.Group[];head:THREE.Group;child?:THREE.Group}{return buildShopperModel(profile)}
- private spawnShopper(withCar=false):void{if(!this.shopOpen)return;const carSpot=withCar?this.freeParkingSpot():-1;if(withCar&&carSpot<0)return;const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile),x=(Math.random()-.5)*1.5,z=15.2;root.position.set(x,0,z);const shoppingPlan=this.buildShoppingPlan(root.position,profile);if(!shoppingPlan.length)return;const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,root.position);if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}this.scene.add(root);const shopper:Shopper={aiOrder:this.nextShopperOrder++,root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],beltProducts:[],scannedProducts:[],items:[],satisfaction:100,visitedUpstairs:false,shoppingPlan,shoppingIndex:0,scanned:0,queueSlot:-1,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3()};this.shoppers.push(shopper);if(withCar&&carSpot>=0)this.giveShopperCar(shopper,carSpot);this.setShopperTarget(shopper,approach.x,approach.z)}
+ private spawnShopper(withCar=false):void{
+  if(!this.shopOpen)return
+  const carSpot=withCar?this.freeParkingSpot():-1
+  if(withCar&&carSpot<0)return
+  const profile=createShopperProfile(),{root,basket,arms,legs,head,child}=this.makeShopper(profile)
+  const x=(Math.random()-.5)*1.5,z=15.2,startPoint=new THREE.Vector3(withCar?0:x,0,withCar?15.2:z)
+  const shoppingPlan=this.buildShoppingPlan(startPoint,profile)
+  if(!shoppingPlan.length)return
+  const approach=this.getFixtureApproachPoint(shoppingPlan[0].fixture,startPoint)
+  if(!approach){for(const stop of shoppingPlan)this.releaseReservation(stop.id);return}
+  if(withCar)root.position.copy(this.parkingWalkPoint(carSpot));else root.position.set(x,0,z)
+  root.visible=!withCar
+  this.scene.add(root)
+  const shopper:Shopper={aiOrder:this.nextShopperOrder++,root,target:new THREE.Vector3(x,0,0),path:[],pathIndex:0,phase:withCar?'arriving':'shop',timer:.5+Math.random()*profile.browseSeconds,basket,basketProducts:[],beltProducts:[],scannedProducts:[],items:[],satisfaction:100,visitedUpstairs:false,shoppingPlan,shoppingIndex:0,scanned:0,queueSlot:-1,lane:Math.random()<.5?-3.4:3.4,arms,legs,animationTime:Math.random()*5,profile,head,child,lookTimer:2+Math.random()*6,lookTarget:0,blockedTimer:0,queueTimer:0,progressTimer:0,recoveryFailures:0,repathCooldown:0,lastGoalDistance:Infinity,avoidanceSide:Math.random()<.5?-1:1,velocity:new THREE.Vector3(),parkIndex:0}
+  this.shoppers.push(shopper)
+  if(withCar&&carSpot>=0){this.giveShopperCar(shopper,carSpot);return}
+  this.setShopperTarget(shopper,approach.x,approach.z)
+ }
  private chooseShopperVelocity(c:Shopper,toward:THREE.Vector3,speed:number,dt:number):THREE.Vector3{
   if(toward.lengthSq()<.001)return new THREE.Vector3()
   const desired=toward.clone().normalize(),start=c.root.position,step=Math.max(.025,speed*Math.max(0,dt)),angles=[0,25,-25,50,-50,75,-75,105,-105,145,-145,180]
@@ -1168,7 +1406,7 @@ export class Game {
   if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null
   this.releaseShopperCar(c);this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()
  }
- private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.phase==='upstairs'){this.updateUpstairsShopper(c,dt);continue}if(c.recoveryFailures>=4){this.rescueStalledShopper(c);continue}if(c.phase==='shop'&&c.recoveryFailures>=2&&c.repathCooldown<=0&&this.replanStalledShopper(c)){c.recoveryFailures++;c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=.3;continue}c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;if(!c.checkoutStage&&c.queueTimer>8)c.satisfaction=Math.max(10,(c.satisfaction??100)-dt*2.5)}if(c.phase==='queue'&&!c.checkoutStage&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price;this.daySales+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.checkoutSettled){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}if(c.phase==='queue'&&this.shopperWithinReach(c.root.position,c.target)){c.path=[c.target.clone()];c.pathIndex=0;c.velocity.set(0,0,0)}if(c.path.length===0&&c.repathCooldown<=0){const repaired=this.recoverShopperPath(c)||this.repathAroundFixture(c);c.repathCooldown=repaired?1.15:.55;if(repaired){c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity}else c.recoveryFailures++}let waypoint=c.path[c.pathIndex];const v=waypoint?new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z):new THREE.Vector3();while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;/* Each leg needs a fresh progress baseline; a previous waypoint near zero must not trigger detour recovery on the next leg. */c.lastGoalDistance=Infinity;c.progressTimer=0;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}if(waypoint&&c.pathIndex>=c.path.length-1&&v.length()<.24&&!this.shopperWithinReach(c.root.position,c.target)){c.path=[]}let moving=v.length()>.2;if(moving){
+ private updateShoppers(dt:number):void{for(const c of [...this.shoppers]){if(c.phase==='arriving')continue;if(c.phase==='to-store'||c.phase==='to-car'){this.updateParkingWalk(c,dt);continue}if(c.phase==='upstairs'){this.updateUpstairsShopper(c,dt);continue}if(c.recoveryFailures>=4){this.rescueStalledShopper(c);continue}if(c.phase==='shop'&&c.recoveryFailures>=2&&c.repathCooldown<=0&&this.replanStalledShopper(c)){c.recoveryFailures++;c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity;c.repathCooldown=.3;continue}c.repathCooldown=Math.max(0,c.repathCooldown-dt);if(c.phase==='queue'){c.queueTimer+=dt;if(!c.checkoutStage&&c.queueTimer>8)c.satisfaction=Math.max(10,(c.satisfaction??100)-dt*2.5)}if(c.phase==='queue'&&!c.checkoutStage&&c.profile.personality==='impatient'){const queueAhead=this.shoppers.filter(other=>other.phase==='queue').indexOf(c);if(queueAhead>=c.profile.queueLimit||c.queueTimer>=14){this.abandonImpatientQueue(c);continue}}if(c.phase==='queue'&&this.cashierSeconds>0&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0){const remaining=c.items.length-c.scanned;for(let i=0;i<remaining;i++)this.moveNextItemToConveyor(c);for(const id of c.items.slice(c.scanned)){const p=products.find(x=>x.id===id);if(p){this.cash+=p.price;this.revenue+=p.price;this.daySales+=p.price}}c.scanned=c.items.length;this.persistGameState();this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.served++;if(this.activeCustomer===c)this.activeCustomer=this.shoppers.find(other=>other!==c&&other.phase==='queue')??null;this.refreshQueuePositions();this.audio.play('win');this.toast('Your cashier served a customer. Sale added to your till!')}}if(c.phase==='queue'&&c.checkoutSettled){this.addShopperBag(c);c.phase='leave';this.sendShopperToExit(c);this.refreshQueuePositions()}if(c.phase==='queue'&&this.shopperWithinReach(c.root.position,c.target)){c.path=[c.target.clone()];c.pathIndex=0;c.velocity.set(0,0,0)}if(c.path.length===0&&c.repathCooldown<=0){const repaired=this.recoverShopperPath(c)||this.repathAroundFixture(c);c.repathCooldown=repaired?1.15:.55;if(repaired){c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity}else c.recoveryFailures++}let waypoint=c.path[c.pathIndex];const v=waypoint?new THREE.Vector3(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z):new THREE.Vector3();while(v.length()<.24&&c.pathIndex<c.path.length-1){c.pathIndex++;/* Each leg needs a fresh progress baseline; a previous waypoint near zero must not trigger detour recovery on the next leg. */c.lastGoalDistance=Infinity;c.progressTimer=0;waypoint=c.path[c.pathIndex];v.set(waypoint.x-c.root.position.x,0,waypoint.z-c.root.position.z)}if(waypoint&&c.pathIndex>=c.path.length-1&&v.length()<.24&&!this.shopperWithinReach(c.root.position,c.target)){c.path=[]}let moving=v.length()>.2;if(moving){
   const speed=c.phase==='leave'?Math.max(1.9,c.profile.walkSpeed*1.3):c.profile.walkSpeed*(.95+.05*Math.sin(c.animationTime*.3)),desiredVelocity=this.chooseShopperVelocity(c,v,speed,dt)
   if(desiredVelocity.lengthSq()>.001){
    const displacement=desiredVelocity.clone().multiplyScalar(dt)
@@ -1195,7 +1433,7 @@ export class Game {
     c.blockedTimer=0;c.progressTimer=0;c.lastGoalDistance=Infinity
    }
   }
- }if(!moving){c.velocity.set(0,0,0);if(!this.shopperWithinReach(c.root.position,c.target)){c.progressTimer+=dt;c.blockedTimer+=dt;if(c.progressTimer>1.4&&c.repathCooldown<=0){const repaired=this.repathAroundFixture(c)||this.recoverShopperPath(c);c.recoveryFailures++;c.repathCooldown=repaired?1.1:.7;c.progressTimer=0;c.blockedTimer=0;c.lastGoalDistance=Infinity}}else{c.progressTimer=0;c.blockedTimer=0}for(const limb of c.legs)limb.rotation.x*=.72;for(const arm of c.arms)arm.rotation.x*=.72;if(c.phase==='shop'&&c.root.position.distanceTo(c.target)<.9){const reach=.5+.5*Math.sin(this.t*3.8);c.arms[0].rotation.x=-.85*reach;c.arms[0].rotation.z=.12}c.lookTimer-=dt;if(c.lookTimer<=0){c.lookTarget=(Math.random()-.5)*1.15;c.lookTimer=1.5+Math.random()*4.5}}c.head.rotation.y+=(c.lookTarget-c.head.rotation.y)*(1-Math.exp(-3.2*dt));if(c.child){c.child.position.x=-.48+Math.sin(c.animationTime*.35)*.035;c.child.position.y=Math.abs(Math.sin(c.animationTime*.62))*.035}if(c.phase==='shop'&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0)this.completeShoppingStop(c)}if(c.phase==='leave'&&c.root.position.z>14&&c.root.position.distanceTo(c.target)<.8){this.releaseShoppingPlan(c);this.scene.remove(c.root);this.generateCustomerWaste(c.root.position.x);for(const mesh of c.scannedProducts){mesh.parent?.remove(mesh);this.disposeProductMesh(mesh)}for(const mesh of c.basketProducts)this.disposeProductMesh(mesh);this.releaseShopperCar(c);this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()}}}
+ }if(!moving){c.velocity.set(0,0,0);if(!this.shopperWithinReach(c.root.position,c.target)){c.progressTimer+=dt;c.blockedTimer+=dt;if(c.progressTimer>1.4&&c.repathCooldown<=0){const repaired=this.repathAroundFixture(c)||this.recoverShopperPath(c);c.recoveryFailures++;c.repathCooldown=repaired?1.1:.7;c.progressTimer=0;c.blockedTimer=0;c.lastGoalDistance=Infinity}}else{c.progressTimer=0;c.blockedTimer=0}for(const limb of c.legs)limb.rotation.x*=.72;for(const arm of c.arms)arm.rotation.x*=.72;if(c.phase==='shop'&&c.root.position.distanceTo(c.target)<.9){const reach=.5+.5*Math.sin(this.t*3.8);c.arms[0].rotation.x=-.85*reach;c.arms[0].rotation.z=.12}c.lookTimer-=dt;if(c.lookTimer<=0){c.lookTarget=(Math.random()-.5)*1.15;c.lookTimer=1.5+Math.random()*4.5}}c.head.rotation.y+=(c.lookTarget-c.head.rotation.y)*(1-Math.exp(-3.2*dt));if(c.child){c.child.position.x=-.48+Math.sin(c.animationTime*.35)*.035;c.child.position.y=Math.abs(Math.sin(c.animationTime*.62))*.035}if(c.phase==='shop'&&this.shopperWithinReach(c.root.position,c.target)){c.timer-=dt;if(c.timer<=0)this.completeShoppingStop(c)}if(c.phase==='leave'&&c.root.position.z>14&&c.root.position.distanceTo(c.target)<.8){const parkedCar=this.shopperCars.get(c);if(parkedCar){const stand=this.parkingWalkPoint(parkedCar.spot);c.phase='to-car';c.parkPath=[new THREE.Vector3(9.2,0,15.5),new THREE.Vector3(13.8,0,PARKING.aisleZ),stand];c.parkIndex=0;c.path=[];c.target.copy(c.parkPath[0]);c.velocity.set(0,0,0);this.generateCustomerWaste(c.root.position.x)}else{this.releaseShoppingPlan(c);this.scene.remove(c.root);this.generateCustomerWaste(c.root.position.x);for(const mesh of c.scannedProducts){mesh.parent?.remove(mesh);this.disposeProductMesh(mesh)}for(const mesh of c.basketProducts)this.disposeProductMesh(mesh);this.releaseShopperCar(c);this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()}}}}
  private disposeProductMesh(group:THREE.Group):void{const shared=new Set<THREE.Material>(productLabelCache.values());group.traverse(object=>{if((object as THREE.Mesh).isMesh){const mesh=object as THREE.Mesh;if(mesh.userData.sharedAsset)return;mesh.geometry.dispose();for(const material of(Array.isArray(mesh.material)?mesh.material:[mesh.material]))if(!shared.has(material)){(material as THREE.MeshStandardMaterial).map?.dispose();material.dispose()}}})}
  private mountCarriedParcel(parcel:THREE.Group):void{const firstPerson=this.cameraMode==='first',parent=firstPerson?this.firstPersonCarryRig:(this.model??this.playerMesh);parcel.parent?.remove(parcel);parcel.position.set(0,firstPerson?0:1.08,firstPerson?0:.62);parcel.rotation.set(0,0,0);parcel.visible=true;parent.add(parcel);this.carryMesh=parcel;if(this.carryHands)this.carryHands.parent?.remove(this.carryHands);const hands=new THREE.Group(),skin=mat('#bb815e'),shirt=mat('#155f53');for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(firstPerson?side*.22:side*.37,firstPerson?.04:1.2,firstPerson?.08:.50);arm.rotation.x=firstPerson?-.25:-.85;const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.065,.22,3,8),shirt);sleeve.position.y=-.08;arm.add(sleeve);const hand=new THREE.Mesh(new THREE.SphereGeometry(.075,10,8),skin);hand.position.set(-side*.04,-.22,.04);arm.add(hand);hands.add(arm)}parent.add(hands);this.carryHands=hands}
  private persistGameState():void{if(!this.storage)return;const save:GameSave={version:1,day:this.day,dayElapsed:this.dayElapsed,electricityDebt:this.electricityDebt,cash:this.cash,firstFloorUnlocked:this.firstFloorUnlocked,guardSeconds:this.guardSeconds,cctvOn:this.cctvOn,inventoryLoss:this.inventoryLoss,parkingLevel:this.parkingLevel,revenue:this.revenue,served:this.served,level:this.level,shopOpen:this.shopOpen,player:{x:this.player.x,z:this.player.z,yaw:this.yaw,avatarYaw:this.avatarYaw,pitch:this.pitch,camera:this.cameraMode},stock:products.map(p=>({id:p.id,qty:p.qty,price:p.price,tier:this.priceTiers.get(p.id)??'maintain'})),fixtures:this.fixtures.filter(f=>!f.house).map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id),upper:f.upper===true})),house:{fridge:(this.houseFixture('fridge')?.displayedProducts??[]).map(d=>d.id),shelf:(this.houseFixture('shelf')?.displayedProducts??[]).map(d=>d.id)},needs:{...this.needs},droppedFixtures:this.droppedFixtures.map(f=>({id:f.id,x:f.x,z:f.z,yaw:f.yaw,products:f.displayedProducts.map(d=>d.id),upper:f.upper===true})),deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty,opened:!!this.carrying.mesh.userData.cartonOpened}:null,dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty,x:d.mesh.position.x,z:d.mesh.position.z,opened:!!d.mesh.userData.cartonOpened})),carryingFixture:this.carryingFixture??null,car:this.personalCar?{x:this.personalCar.x,z:this.personalCar.z,heading:this.personalCar.heading}:undefined,decorations:[...this.placedDecor.map(d=>({id:d.id,x:d.x,z:d.z,yaw:d.yaw,house:!!d.house})),...(this.previewDecoration?[{id:this.previewDecoration.id,x:this.previewDecoration.x,z:this.previewDecoration.z,yaw:this.previewDecoration.yaw,house:this.inHouse}]:[])]};writeGameSave(save,this.storage)}
@@ -1206,7 +1444,7 @@ export class Game {
   if(save.carrying){const product=products.find(p=>p.id===save.carrying!.id);if(product){const remaining=Math.max(0,Math.floor(save.carrying.qty)),carriedQty=Math.min(ITEMS_PER_CARTON,remaining),parcel=this.makeParcel(product,carriedQty);parcel.userData.cartonOpened=save.carrying.opened===true||carriedQty===0;this.carrying={id:product.id,qty:carriedQty,mesh:parcel};this.carryMesh=parcel;if(remaining>carriedQty)addDroppedCartons(product,remaining-carriedQty,this.player.x,this.player.z+.8,save.carrying.opened===true)}}
   this.positionDeliveryParcels();this.updateShopStatusBoard()}
  private announceShortage():void{this.shortageElapsed=0;const candidates=products.filter(p=>p.qty<=Math.max(2,Math.ceil(p.max*.25)));const product=candidates.length?candidates[Math.floor(Math.random()*candidates.length)]:products[Math.floor(Math.random()*products.length)];this.shortageProductId=product.id;this.toast(`there is shortage of ${product.name} product`);this.publish()}
- private snapshot():Snapshot{const customer=this.checkoutCustomer(),fridge=this.nearestFridge();return{driving:this.driving,dayReport:this.dayReport?{...this.dayReport}:null,cashEvent:this.cashEvent?{amount:this.cashEvent.amount,endsAt:this.cashEvent.endsAt,active:this.cashEvent.active}:null,parkingEvent:this.parkingEvent?{amount:this.parkingEvent.amount,endsAt:this.parkingEvent.endsAt,active:this.parkingEvent.active}:null,security:{cctvOn:this.cctvOn,guardSeconds:Math.ceil(this.guardSeconds),inventoryLoss:this.inventoryLoss,thiefActive:!!this.thief},parking:{level:this.parkingLevel,spaces:this.parkingSpaces(),parked:this.parkedCars.filter(car=>car.state!=='out').length,upgradeCost:PARKING_UPGRADE_COST[this.parkingLevel]??0},orders:this.vanOrders.map(order=>({id:order.id,supplier:order.supplier,cartons:order.cartons,eta:Math.ceil(order.eta)})),day:this.day,isNight:isNightAt(this.dayElapsed),clock:clockAt(this.dayElapsed),electricityDebt:this.electricityDebt,waste:this.wasteMeshes.length,shopOpen:this.shopOpen,fridgeNearby:!!fridge,fridgeOpen:!!fridge&&this.fridgeDoorOpen(fridge),cash:this.cash,revenue:this.revenue,served:this.served,customers:this.shoppers.length,staff:this.staff,cashierSeconds:Math.ceil(this.cashierSeconds),cleanerSeconds:Math.ceil(this.cleanerSeconds),entranceDoorOpen:this.entranceDoorOpen>.8,level:this.level,camera:this.cameraMode,stock:products.map(p=>({...p,tier:this.priceTiers.get(p.id)??'maintain'})),shortage:this.shortageProductId?{id:this.shortageProductId,name:products.find(p=>p.id===this.shortageProductId)?.name??this.shortageProductId}:null,order:customer?this.remainingItems(customer).map(id=>products.find(x=>x.id===id)?.name??id).join(', '):'',checkout:customer&&customer.checkoutStage?{method:customer.paymentMethod??'card',stage:customer.checkoutStage,total:customer.paymentTotal??0,scannedTotal:this.scannedTotal(customer),paid:customer.amountPaid??0,cashTendered:customer.cashTendered??0,changeDue:Math.max(0,Math.round((customer.amountPaid??0)-(customer.paymentTotal??0))),changeGiven:customer.changeGiven??0,cardEntry:customer.cardEntry??'',itemsScanned:customer.scanned,itemsTotal:customer.items.length,lastItem:(()=>{const r=this.registerState.get(customer.lane);return r&&r.lastName?{name:r.lastName,price:r.lastPrice}:null})(),remaining:Math.max(0,customer.items.length-customer.scanned),paymentApproved:!!customer.paymentApproved,paymentError:customer.paymentError??'',satisfaction:Math.round(customer.satisfaction??100),changeNotes:[...(customer.changeNotes??[])]}:null,cashierView:this.cashierView,firstFloorUnlocked:this.firstFloorUnlocked,upstairs:this.upstairs,lastApproval:this.lastApproval?{method:this.lastApproval.method,total:this.lastApproval.total,approved:this.lastApproval.approved}:null,prompt:this.interactionPrompt(),computerOpen:this.computerOpen,deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty}:null,carryingCartonOpen:!!this.carrying?.mesh.userData.cartonOpened,cartonBinNearby:!!this.carrying&&this.carrying.qty===0&&Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2,carryingFixture:this.carryingFixture??(this.carryingDecoration?'decoration':null),inHouse:this.inHouse,needs:{...this.needs},fixtures:fixtureCatalog.map(f=>({id:f.id,name:f.name,cost:f.cost,placed:this.fixtures.filter(x=>x.id===f.id).length})),decorations:decorCatalog.map(d=>({id:d.id,name:d.name,cost:d.cost,placed:this.placedDecor.filter(x=>x.id===d.id).length}))}}
+ private snapshot():Snapshot{const customer=this.checkoutCustomer(),fridge=this.nearestFridge();return{driving:this.driving,carView:this.carView,restockerSeconds:Math.ceil(this.restockerSeconds),dayReport:this.dayReport?{...this.dayReport}:null,cashEvent:this.cashEvent?{amount:this.cashEvent.amount,endsAt:this.cashEvent.endsAt,active:this.cashEvent.active}:null,parkingEvent:this.parkingEvent?{amount:this.parkingEvent.amount,endsAt:this.parkingEvent.endsAt,active:this.parkingEvent.active}:null,security:{cctvOn:this.cctvOn,guardSeconds:Math.ceil(this.guardSeconds),inventoryLoss:this.inventoryLoss,thiefActive:!!this.thief},parking:{level:this.parkingLevel,spaces:this.parkingSpaces(),parked:this.parkedCars.filter(car=>car.state!=='out').length,upgradeCost:PARKING_UPGRADE_COST[this.parkingLevel]??0},orders:this.vanOrders.map(order=>({id:order.id,supplier:order.supplier,cartons:order.cartons,eta:Math.ceil(order.eta)})),day:this.day,isNight:isNightAt(this.dayElapsed),clock:clockAt(this.dayElapsed),electricityDebt:this.electricityDebt,waste:this.wasteMeshes.length,shopOpen:this.shopOpen,fridgeNearby:!!fridge,fridgeOpen:!!fridge&&this.fridgeDoorOpen(fridge),cash:this.cash,revenue:this.revenue,served:this.served,customers:this.shoppers.length,staff:this.staff,cashierSeconds:Math.ceil(this.cashierSeconds),cleanerSeconds:Math.ceil(this.cleanerSeconds),entranceDoorOpen:this.entranceDoorOpen>.8,level:this.level,camera:this.cameraMode,stock:products.map(p=>({...p,tier:this.priceTiers.get(p.id)??'maintain'})),shortage:this.shortageProductId?{id:this.shortageProductId,name:products.find(p=>p.id===this.shortageProductId)?.name??this.shortageProductId}:null,order:customer?this.remainingItems(customer).map(id=>products.find(x=>x.id===id)?.name??id).join(', '):'',checkout:customer&&customer.checkoutStage?{method:customer.paymentMethod??'card',stage:customer.checkoutStage,total:customer.paymentTotal??0,scannedTotal:this.scannedTotal(customer),paid:customer.amountPaid??0,cashTendered:customer.cashTendered??0,changeDue:Math.max(0,Math.round((customer.amountPaid??0)-(customer.paymentTotal??0))),changeGiven:customer.changeGiven??0,cardEntry:customer.cardEntry??'',itemsScanned:customer.scanned,itemsTotal:customer.items.length,lastItem:(()=>{const r=this.registerState.get(customer.lane);return r&&r.lastName?{name:r.lastName,price:r.lastPrice}:null})(),remaining:Math.max(0,customer.items.length-customer.scanned),paymentApproved:!!customer.paymentApproved,paymentError:customer.paymentError??'',satisfaction:Math.round(customer.satisfaction??100),changeNotes:[...(customer.changeNotes??[])]}:null,cashierView:this.cashierView,firstFloorUnlocked:this.firstFloorUnlocked,upstairs:this.upstairs,lastApproval:this.lastApproval?{method:this.lastApproval.method,total:this.lastApproval.total,approved:this.lastApproval.approved}:null,prompt:this.interactionPrompt(),computerOpen:this.computerOpen,deliveries:this.deliveries.map(d=>({id:d.id,qty:d.qty})),dropped:this.droppedPackages.map(d=>({id:d.id,qty:d.qty})),carrying:this.carrying?{id:this.carrying.id,qty:this.carrying.qty}:null,carryingCartonOpen:!!this.carrying?.mesh.userData.cartonOpened,cartonBinNearby:!!this.carrying&&this.carrying.qty===0&&Math.hypot(this.player.x+3.2,this.player.z-18.2)<2.2,carryingFixture:this.carryingFixture??(this.carryingDecoration?'decoration':null),inHouse:this.inHouse,needs:{...this.needs},fixtures:fixtureCatalog.map(f=>({id:f.id,name:f.name,cost:f.cost,placed:this.fixtures.filter(x=>x.id===f.id).length})),decorations:decorCatalog.map(d=>({id:d.id,name:d.name,cost:d.cost,placed:this.placedDecor.filter(x=>x.id===d.id).length}))}}
  private spawnThief():void{
   const fixture=this.fixtures.filter(f=>!f.upper).sort((a,b)=>b.displayedProducts.length-a.displayedProducts.length)[0];
     if(!fixture){
@@ -2109,8 +2347,9 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
   if(this.carrying||this.carryingFixture||this.carryingDecoration){this.toast('Put down what you carry before driving your car.');return}
   this.driving=true;car.speed=0;car.steer=0
   this.player.set(car.x,0,car.z);this.yaw=car.heading+Math.PI;this.pitch=-.02;this.moveVelocity.set(0,0,0);this.cameraReady=false
+  this.carView='COCKPIT'
   this.audio.play('pickup')
-  this.toast('You are in your personal car. W / S drive, A / D steer, E to get out.')
+  this.toast('You are in your personal car. W / S drive, A / D steer, C changes camera, E to get out.')
   this.publish()
  }
  private exitPersonalCar():void{
@@ -2171,6 +2410,32 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
  private parkingSpaces():number{return PARKING_CAPACITY[clamp(this.parkingLevel,1,3)-1]}
  private paintParking():void{if(!this.parkingSign)return;const free=this.parkingSpaces()-this.parkedCars.filter(car=>car.state!=='out').length;if(this.parkingFreeShown===free)return;this.parkingFreeShown=free;paintParkingSign(this.parkingSign,free,this.parkingSpaces())}
  private freeParkingSpot():number{const used=new Set(this.parkedCars.filter(car=>car.state!=='out').map(car=>car.spot));for(let spot=0;spot<this.parkingSpaces();spot++)if(!used.has(spot))return spot;return -1}
+ private parkingWalkPoint(spot:number):THREE.Vector3{const column=spot%6;return new THREE.Vector3(PARKING.bayX(column)+(column<5?1.38:-1.38),0,PARKING.aisleZ)}
+ private releaseShopperFromCar(car:ParkedCar):void{
+  for(const [shopper,owned] of this.shopperCars){if(owned!==car||shopper.phase!=='arriving')continue;const stand=this.parkingWalkPoint(car.spot);shopper.root.position.set(stand.x,0,stand.z);shopper.root.visible=true;shopper.phase='to-store';shopper.parkPath=[new THREE.Vector3(13.8,0,PARKING.aisleZ),new THREE.Vector3(9.2,0,15.5),new THREE.Vector3(0,0,15.2)];shopper.parkIndex=0;shopper.path=[];shopper.target.copy(shopper.parkPath[0]);shopper.blockedTimer=0;shopper.progressTimer=0;shopper.lastGoalDistance=Infinity;shopper.velocity.set(0,0,0);return}
+ }
+ private updateParkingWalk(c:Shopper,dt:number):void{
+  const path=c.parkPath??[],mesh=c.root,speed=c.phase==='to-store'?2.4:Math.max(2.3,c.profile.walkSpeed*1.35)
+  let wp=path[c.parkIndex??0]
+  while(wp){
+   const dx=wp.x-mesh.position.x,dz=wp.z-mesh.position.z,dist=Math.hypot(dx,dz)
+   if(dist<.28){c.parkIndex=(c.parkIndex??0)+1;wp=path[c.parkIndex];continue}
+   const step=Math.min(dist,speed*dt);mesh.position.x+=dx/dist*step;mesh.position.z+=dz/dist*step;mesh.rotation.y=Math.atan2(dx,dz)
+   c.animationTime+=dt*7.5;for(let i=0;i<2;i++){c.arms[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.34;c.legs[i].rotation.x=Math.sin(c.animationTime+i*Math.PI)*.5}
+   c.velocity.set(dx/dist*speed,0,dz/dist*speed);return
+  }
+  c.velocity.set(0,0,0);for(const l of c.legs)l.rotation.x*=.7;for(const a of c.arms)a.rotation.x*=.7
+  if(c.phase==='to-store'){
+   c.phase='shop';c.timer=.35;c.progressTimer=0;c.blockedTimer=0;c.lastGoalDistance=Infinity;c.recoveryFailures=0
+   const stop=c.shoppingPlan[c.shoppingIndex]??c.shoppingPlan[0],approach=stop?this.getFixtureApproachPoint(stop.fixture,mesh.position):undefined
+   if(approach)this.setShopperTarget(c,approach.x,approach.z);else{c.phase='leave';this.sendShopperToExit(c)}
+  }else{
+   this.releaseShoppingPlan(c);this.scene.remove(c.root)
+   for(const item of c.scannedProducts){item.parent?.remove(item);this.disposeProductMesh(item)}
+   for(const item of c.basketProducts)this.disposeProductMesh(item)
+   this.releaseShopperCar(c);this.shoppers=this.shoppers.filter(shopper=>shopper!==c);this.refreshQueuePositions()
+  }
+ }
  private giveShopperCar(shopper:Shopper,spot:number):void{
   const row=spot<6?0:1,column=spot%6,x=PARKING.bayX(column),z=PARKING.rowZ[row]
   const mesh=buildCarMesh(randomCarColor());mesh.position.set(PARKING.entryX,0,28.6);mesh.rotation.y=Math.PI;this.scene.add(mesh)
@@ -2252,7 +2517,7 @@ private advanceDay():void{const reportDay=this.day;this.day++;const bill=10+this
    if(dist<=step||dist<.04){car.mesh.position.set(target.x,0,target.z);car.pathIndex++}
    else{car.mesh.position.x+=dx/dist*step;car.mesh.position.z+=dz/dist*step;const heading=Math.atan2(dx,dz);const turn=Math.atan2(Math.sin(heading-car.mesh.rotation.y),Math.cos(heading-car.mesh.rotation.y));car.mesh.rotation.y+=turn*Math.min(1,dt*8);spinCarWheels(car.mesh,step)}
    if(car.pathIndex>=car.path.length){
-    if(car.state==='in'){car.state='parked';car.mesh.rotation.y=car.spot<6?Math.PI:0;this.paintParking()}
+    if(car.state==='in'){car.state='parked';car.mesh.rotation.y=car.spot<6?Math.PI:0;this.paintParking();this.releaseShopperFromCar(car)}
     else{this.scene.remove(car.mesh);this.parkedCars=this.parkedCars.filter(item=>item!==car);this.paintParking()}
    }
   }

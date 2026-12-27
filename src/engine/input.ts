@@ -41,6 +41,7 @@ export class Input {
   private pressed_ = new Set<Action>()
   private touchMove = { x: 0, y: 0 }
   private touchButtons = new Set<Action>()
+  private driveButtons = new Set<'left' | 'right' | 'gas' | 'reverse'>()
   private padPrev: boolean[] = []
   private padIndex = -1
   private padId = ''
@@ -63,7 +64,7 @@ export class Input {
       if (!typing && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault()
     })
     on(window, 'keyup', e => this.keys.delete(e.code))
-    on(window, 'blur', () => this.keys.clear())
+    on(window, 'blur', () => { this.keys.clear(); this.driveButtons.clear() })
     on(window, 'gamepaddisconnected', e => {
       if (e.gamepad.index === this.padIndex) this.resetPad()
     })
@@ -102,6 +103,13 @@ export class Input {
     this.look.y += dy * 0.006
   }
 
+  /** On-screen driving pads feed gas, reverse and steering directly. */
+  setDriveButton(direction: 'left' | 'right' | 'gas' | 'reverse', down: boolean): void {
+    this.method = 'touch'
+    if (down) this.driveButtons.add(direction)
+    else this.driveButtons.delete(direction)
+  }
+
   setTouchButton(action: Action, down: boolean): void {
     this.method = 'touch'
     if (down && !this.touchButtons.has(action)) this.pressed_.add(action)
@@ -128,6 +136,12 @@ export class Input {
     if (this.touchMove.x !== 0 || this.touchMove.y !== 0) {
       x = this.touchMove.x
       y = this.touchMove.y
+    }
+    if (this.driveButtons.size) {
+      const steer = (this.driveButtons.has('right') ? 1 : 0) - (this.driveButtons.has('left') ? 1 : 0)
+      const pedal = (this.driveButtons.has('gas') ? 1 : 0) - (this.driveButtons.has('reverse') ? 1 : 0)
+      if (steer) x = steer
+      if (pedal) y = pedal
     }
     const pad = navigator.getGamepads?.().find(p => p && p.connected)
     if (pad) {

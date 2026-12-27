@@ -81,7 +81,7 @@ export class TouchControls {
       const action = btn.dataset.touch as 'jump' | 'dash' | 'interact' | 'throw' | 'rotate' | 'fridge'
       btn.addEventListener('pointerdown', e => {
         e.preventDefault()
-        btn.setPointerCapture(e.pointerId)
+        try { btn.setPointerCapture(e.pointerId) } catch { /* synthetic pointer */ }
         btn.classList.add('is-down')
         this.input.setTouchButton(action, true)
       })
@@ -91,6 +91,25 @@ export class TouchControls {
       }
       btn.addEventListener('pointerup', up)
       btn.addEventListener('pointercancel', up)
+    }
+
+    // Driving pads: steer on the left, accelerate and reverse on the right.
+    for (const btn of root.querySelectorAll<HTMLElement>('[data-drive]')) {
+      const direction = btn.dataset.drive as 'left' | 'right' | 'gas' | 'reverse'
+      const down = (e: PointerEvent) => {
+        e.preventDefault()
+        try { btn.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
+        btn.classList.add('is-down')
+        this.input.setDriveButton(direction, true)
+      }
+      const up = () => {
+        btn.classList.remove('is-down')
+        this.input.setDriveButton(direction, false)
+      }
+      btn.addEventListener('pointerdown', down)
+      btn.addEventListener('pointerup', up)
+      btn.addEventListener('pointercancel', up)
+      btn.addEventListener('lostpointercapture', up)
     }
   }
 }
