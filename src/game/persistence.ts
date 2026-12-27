@@ -10,6 +10,7 @@ export type GameSave = {
   firstFloorUnlocked?: boolean
   petrolUnlocked?: boolean
   fuelLitres?: number
+  tyreStock?: number
   pumpAttendantSeconds?: number
   guardSeconds?: number
   cctvOn?: boolean
@@ -60,6 +61,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       firstFloorUnlocked: data.firstFloorUnlocked === true,
       petrolUnlocked: data.petrolUnlocked === true,
       fuelLitres: Math.max(0, Math.min(1000, Math.round(finite(data.fuelLitres)))),
+      tyreStock: Math.max(0, Math.min(40, integer(data.tyreStock, 6))),
       pumpAttendantSeconds: Math.min(3600, Math.max(0, finite(data.pumpAttendantSeconds))),
       guardSeconds: Math.min(3600, Math.max(0, finite(data.guardSeconds))),
       cctvOn: data.cctvOn === true,

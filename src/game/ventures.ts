@@ -45,7 +45,7 @@ export const PUMP_OPTIONS: { id: PumpOptionId; name: string; price: number; note
   { id: 'tyre', name: 'Tyre service', price: 80, note: 'Tyre check and repair' },
 ]
 export const PETROL = {
-  cost: 6000, capacity: 1000, sellPrice: 96, costPerLitre: 68, washPrice: 150, attendantCost: 1200,
+  cost: 6000, capacity: 1000, sellPrice: 96, costPerLitre: 68, washPrice: 150, attendantCost: 1200, startFuel: 120,
   centerX: -33.25, centerZ: 20, width: 33.5, depth: 10.8, minX: -50, maxX: -16.5, minZ: 14.6, maxZ: 25.4,
   entryX: -33.25, aisleZ: 22.9,
   servicePoints: [[-46.1, 19.4], [-41.6, 19.4], [-37.1, 19.4]] as const,
@@ -55,6 +55,8 @@ export const PETROL = {
   tankX: -47.9, tankZ: 15.9, tankerX: -47.9, tankerStopZ: 22.4,
   boardX: -24.6, boardZ: 25.62,
 } as const
+/** Tyre rack stock: every tyre service uses one tyre. Buy more tyres in the store computer. */
+export const TYRE = { start: 6, max: 40, pack: 5, cost: 300 } as const
 export const SECURITY = { guardCost: 500, cctvCatchChance: 0.65 } as const
 export const LAUNCH_EVENT = { amount: 10000, seconds: 600, key: 'marketday.petrol.launch.v1' } as const
 export const PARKING_EVENT = { amount: 20000, seconds: 600, key: 'marketday.parking.event20k.v1' } as const
@@ -325,7 +327,7 @@ export type PetrolPumpBuild = {
 }
 
 /** Dynamic board outside the pump: shows every service ON or OFF so the player controls which cars come. */
-export function paintServiceBoard(target: BoardTexture, disabled: ReadonlySet<string>): void {
+export function paintServiceBoard(target: BoardTexture, disabled: ReadonlySet<string>, tyres = 0, tyreMax = TYRE.max): void {
   const { ctx, canvas } = target
   if (!ctx) return
   const w = canvas.width, h = canvas.height
@@ -355,7 +357,7 @@ export function paintServiceBoard(target: BoardTexture, disabled: ReadonlySet<st
       const nameSize = Math.round(boxH * .34), left = gap + Math.round(w * .045)
       ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = `bold ${nameSize}px system-ui`
       ctx.fillText(option.name.toUpperCase(), left, y + pad + boxH * .45, w * .48)
-      const unit = option.id === 'wash' ? 'CAR WASH' : option.id === 'air' ? 'TYRE AIR & WATER' : option.id === 'oil' ? 'ENGINE OIL' : option.id === 'tyre' ? 'CHECK & FIX' : '/ LITRE'
+      const unit = option.id === 'wash' ? 'CAR WASH' : option.id === 'air' ? 'TYRE AIR & WATER' : option.id === 'oil' ? 'ENGINE OIL' : option.id === 'tyre' ? `${tyres}/${tyreMax} TYRES IN STOCK` : '/ LITRE'
       ctx.fillStyle = on ? '#9fe6bd' : '#ff9a8f'; ctx.font = `bold ${Math.round(boxH * .2)}px system-ui`
       ctx.fillText(`₹${option.price} · ${unit}`, left, y + pad + boxH * .82, w * .48)
       const pillW = Math.round(w * .25), pillH = Math.round(boxH * .64), px = w - gap - pillW - Math.round(w * .02), py = y + pad + (boxH - pillH) / 2

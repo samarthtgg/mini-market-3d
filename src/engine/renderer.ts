@@ -2,15 +2,20 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Quality } from './save'
 
-type Preset = { pixelRatio: number; shadows: boolean; shadowMap: number; bloom: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number; envIntensity: number; exposure: number }
+type Preset = {
+  pixelRatio: number; shadows: boolean; shadowMap: number; softShadows: boolean
+  bloom: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number
+  envIntensity: number; exposure: number
+  grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
+}
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.34, exposure: 0.95 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.46, exposure: 1.0 },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 4096, bloom: true, antialias: true, bloomStrength: 0.44, bloomRadius: 0.34, bloomThreshold: 1.08, envIntensity: 0.62, exposure: 1.06 },
+  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, softShadows: false, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.4, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, softShadows: true, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.62, exposure: 1.0, grading: true, saturation: 1.07, contrast: 1.045, temperature: 0.025, vignette: 0.14 },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, softShadows: true, bloom: true, antialias: true, bloomStrength: 0.4, bloomRadius: 0.42, bloomThreshold: 1.05, envIntensity: 0.92, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -19,6 +24,79 @@ export function suggestQuality(): Quality {
   const cores = navigator.hardwareConcurrency ?? 4
   if (coarse || cores <= 4) return 'medium'
   return 'high'
+}
+
+/** A procedural HDR-style image: gradient sky, bright sun, warm and cool bounce panels. Used as image-based lighting. */
+function buildEnvironmentScene(): THREE.Scene {
+  const scene = new THREE.Scene()
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(50, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 vDir;
+        void main(){
+          vec3 d = normalize(vDir); float h = clamp(d.y, -1.0, 1.0);
+          vec3 top = vec3(0.26, 0.52, 0.92); vec3 horizon = vec3(0.98, 0.95, 0.9); vec3 ground = vec3(0.3, 0.27, 0.23);
+          vec3 col = d.y >= 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon * 0.75, ground, pow(-h, 0.45));
+          float s = max(dot(d, normalize(vec3(-0.42, 0.58, 0.7))), 0.0);
+          col += vec3(1.0, 0.9, 0.72) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.1 + pow(s, 4.0) * 0.3);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    }),
+  )
+  scene.add(sky)
+  const panel = (color: string, w: number, h: number, x: number, y: number, z: number, ry: number, rx = 0) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }))
+    mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, 0); scene.add(mesh)
+  }
+  panel('#ffe6c0', 22, 9, 0, 5, -9, 0)                 // warm sunlit wall
+  panel('#bfe2ff', 18, 10, 11, 7, 2, -Math.PI / 2)    // cool sky fill
+  panel('#ffd3a0', 12, 6, -10, 3, 4, Math.PI / 2)     // warm bounce
+  panel('#3f7a5e', 16, 6, 2, 2, 11, Math.PI)          // green foliage bounce
+  panel('#dfeeff', 18, 18, 0, 14, 0, 0, Math.PI / 2)  // overhead soft skylight
+  return scene
+}
+
+function createEnvironment(gl: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(gl)
+  const scene = buildEnvironmentScene()
+  const texture = pmrem.fromScene(scene, 0.035, 0.1, 120).texture
+  scene.traverse(object => {
+    const mesh = object as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.geometry.dispose()
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    for (const material of materials) material.dispose()
+  })
+  pmrem.dispose()
+  return texture
+}
+
+/** Display-space colour grading: warmth, contrast, saturation and a soft vignette. */
+const ColorGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
+    temperature: { value: 0 },
+    vignette: { value: 0 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation; uniform float contrast; uniform float temperature; uniform float vignette; varying vec2 vUv;
+    void main(){
+      vec4 src = texture2D(tDiffuse, vUv);
+      vec3 c = src.rgb;
+      c.r += temperature * 0.6; c.g += temperature * 0.08; c.b -= temperature * 0.6;
+      c = (c - 0.5) * contrast + 0.5;
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(lum), c, saturation);
+      vec2 p = vUv - 0.5;
+      float vig = smoothstep(0.95, 0.28, length(p) * 1.15);
+      c *= mix(1.0, vig, vignette);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), src.a);
+    }`,
 }
 
 /**
@@ -33,6 +111,8 @@ export class Renderer {
   private preset: Preset
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
+  private lastScene?: THREE.Scene
+  private composerKey = ''
   private environment?: THREE.Texture
   private renderScale = 1
   private frameTime = 1 / 60
@@ -49,16 +129,19 @@ export class Renderer {
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
     this.gl.toneMappingExposure = this.preset.exposure
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap
-    const pmrem = new THREE.PMREMGenerator(this.gl)
-    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    pmrem.dispose()
+    this.gl.shadowMap.type = this.preset.shadows && this.preset.softShadows ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
+    this.environment = createEnvironment(this.gl)
     this.applyQuality(quality)
     window.addEventListener('resize', () => this.resize())
   }
 
   get shadowMapSize(): number {
     return this.preset.shadowMap
+  }
+
+  /** True when shadows use the blur-based soft shadow map. */
+  get softShadows(): boolean {
+    return this.preset.shadows && this.preset.softShadows
   }
 
   /** Current internal render scale, exposed for diagnostics. */
@@ -78,11 +161,23 @@ export class Renderer {
     this.bloomEnabled = this.preset.bloom
     this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
+    const shadowType = this.preset.shadows && this.preset.softShadows ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
+    if (this.gl.shadowMap.type !== shadowType) {
+      this.gl.shadowMap.type = shadowType
+      this.gl.shadowMap.needsUpdate = true
+      // Shadow map type is part of every shader program; rebuild materials so the change shows at once.
+      this.lastScene?.traverse(object => {
+        const mesh = object as THREE.Mesh
+        if (!mesh.material) return
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.needsUpdate = true
+      })
+    }
     this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
     this.composer?.dispose()
     this.composer = undefined
     this.bloom = undefined
+    this.composerKey = ''
     this.resize()
   }
 
@@ -121,6 +216,7 @@ export class Renderer {
         this.composer?.dispose()
         this.composer = undefined
         this.bloom = undefined
+        this.composerKey = ''
       } else if (this.renderScale > Renderer.MIN_SCALE) {
         this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale * 0.92)
         this.slowFor = 0
@@ -137,18 +233,35 @@ export class Renderer {
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
-    if (!this.preset.bloom || !this.bloomEnabled) return undefined
-    if (this.composer && this.scene === scene && this.camera === camera) return this.composer
+    const wantsBloom = this.preset.bloom && this.bloomEnabled
+    const wantsGrade = this.preset.grading
+    if (!wantsBloom && !wantsGrade) return undefined
+    const key = `${wantsBloom ? 1 : 0}${wantsGrade ? 1 : 0}`
+    if (this.composer && this.scene === scene && this.camera === camera && this.composerKey === key) return this.composer
     this.scene = scene
     this.camera = camera
+    this.composerKey = key
+    this.bloom?.dispose()
+    this.composer?.dispose()
+    this.bloom = undefined
     const size = this.gl.getSize(new THREE.Vector2())
-    // A multisampled target keeps edges clean while the bloom pass runs.
+    // A multisampled target keeps edges clean while the bloom and grading passes run.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 4 : 0 })
     this.composer = new EffectComposer(this.gl, target)
     this.composer.addPass(new RenderPass(scene, camera))
-    this.bloom = new UnrealBloomPass(size, this.preset.bloomStrength, this.preset.bloomRadius, this.preset.bloomThreshold)
-    this.composer.addPass(this.bloom)
+    if (wantsBloom) {
+      this.bloom = new UnrealBloomPass(size, this.preset.bloomStrength, this.preset.bloomRadius, this.preset.bloomThreshold)
+      this.composer.addPass(this.bloom)
+    }
     this.composer.addPass(new OutputPass())
+    if (wantsGrade) {
+      const grade = new ShaderPass(ColorGradeShader)
+      grade.uniforms.saturation.value = this.preset.saturation
+      grade.uniforms.contrast.value = this.preset.contrast
+      grade.uniforms.temperature.value = this.preset.temperature
+      grade.uniforms.vignette.value = this.preset.vignette
+      this.composer.addPass(grade)
+    }
     this.composer.setPixelRatio(this.gl.getPixelRatio())
     this.composer.setSize(size.x, size.y)
     return this.composer
@@ -192,6 +305,7 @@ export class Renderer {
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
     this.adapt(performance.now())
+    this.lastScene = scene
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight
     if (Math.abs(camera.aspect - w / h) > 1e-3) {
