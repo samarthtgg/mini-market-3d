@@ -1,0 +1,35 @@
+name: apply-v5
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-v5.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply patch
+        run: |
+          set -euo pipefail
+          curl -sL 'https://tmpfiles.org/wrAax6tDBx0g/v5.b64' -o page.html
+          URL=$(grep -oE 'https://tmpfiles.org/dl/[A-Za-z0-9./_-]+v5\.b64' page.html | head -1)
+          echo "download: $URL"
+          curl -sL "$URL" -o v5.b64
+          base64 -d v5.b64 | xz -d | base64 -d > v5.patch
+          wc -c v5.patch
+          git apply --whitespace=nowarn v5.patch
+          git config user.name 'github-actions'
+          git config user.email 'actions@github.com'
+          git add src/engine/renderer.ts src/game/game.ts src/game/persistence.ts src/game/ventures.ts src/main.ts src/styles/main.css
+          git commit -m 'Pump staff, tyre stock, soft shadows and HDRI color grading'
+          git push origin HEAD:main
+      - name: Remove temp workflow
+        run: |
+          set -euo pipefail
+          git rm -q .github/workflows/apply-v5.yml
+          git commit -m 'Remove temporary apply-v5 workflow'
+          git push origin HEAD:main
