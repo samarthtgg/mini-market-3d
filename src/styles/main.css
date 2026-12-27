@@ -141,40 +141,16 @@
 .event-banner{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:45;max-width:94vw;padding:7px 14px;border-radius:999px;border:1px solid #ffe08a66;background:linear-gradient(135deg,#176b58,#0e4d40);color:#ffe9a8;font:800 12px Outfit;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 22px #0a241f66;pointer-events:none}
 @media(max-width:700px){.event-banner{top:74px;font-size:11px;padding:6px 11px}}
 
-/* Side ventures: parking lot, security, petrol pump */
+/* Side ventures: parking lot, security */
 .venture-card{margin-top:14px;padding:12px;border-radius:12px;background:#eef2e8}
 .venture-card h3{margin:0 0 6px}
 .venture-card p{margin:0 0 8px;font-size:12px;color:#55655d;line-height:1.45}
 .venture-card button{display:block;width:100%;margin:6px 0 0;padding:11px 12px;border-radius:10px;background:#e8eee1;text-align:left;font:800 12px Outfit;color:#173c37}
 .venture-card button:disabled{opacity:.6;cursor:not-allowed}
 .venture-card #cctvToggle{background:#dff0e4}
-.venture-card #petrolUnlock,.venture-card #pumpStaffRent{background:#ffe9c4}
 .venture-card #guardRent{display:flex;justify-content:space-between;align-items:center}
 .supplier-picker{display:grid;gap:8px;margin:10px 0 14px;padding:11px 13px;border-radius:12px;background:#eef2e8;font-size:12px;font-weight:700;color:#28503f}
 .supplier-picker label{display:grid;gap:5px}
 .supplier-picker select{width:100%;padding:9px 10px;border:1px solid #cdd8c8;border-radius:9px;background:#fffdf6;font:700 12px inherit;color:#173c37}
 .supplier-picker .express-toggle{display:flex;align-items:center;gap:8px;font-weight:600;color:#3d5248}
-.event-banner.launch{top:120px;background:linear-gradient(135deg,#8a1f1a,#b3261e);border-color:#ffd08a88;color:#fff3cf}
-.event-banner.parking{top:156px;background:linear-gradient(135deg,#6f5210,#a3771b);border-color:#ffe08a88;color:#fff3cf}
-
-.pump-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
-.pump-options button{background:#dff0e4!important}
-.pump-options button.is-off{background:#e6e3da!important;opacity:.75}
-
-/* Outside service board panel: turn fuel and car wash ON / OFF for arriving cars */
-.pump-board-panel{pointer-events:auto;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:22px;border:1px solid #ffffffb8;border-radius:22px;background:#0e1c22;color:#eef6f4;box-shadow:0 22px 70px #050d12aa;z-index:9}
-.pump-board-panel .eyebrow{color:#ffd08a}
-.pump-board-panel h2{margin:2px 0 8px;font:700 26px Outfit;color:#fff}
-.pump-board-panel .close{position:absolute;right:15px;top:12px;padding:6px 12px;border-radius:9px;background:#233a42;color:#fff;font-size:22px}
-.pump-board-note{margin:0 0 12px;color:#b9d3d6;font-size:12px;line-height:1.5}
-.pump-board-rows{display:grid;gap:7px}
-.pump-board-rows button{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:11px 13px;border-radius:12px;text-align:left;font:800 13px Outfit;color:#fff;border:1px solid #ffffff1f}
-.pump-board-rows button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pump-board-rows button small{font:700 11px Outfit;opacity:.8}
-.pump-board-rows button b{min-width:58px;padding:6px 8px;border-radius:99px;text-align:center;font:800 12px Outfit;letter-spacing:.06em}
-.pump-board-rows button.is-on{background:linear-gradient(135deg,#12463a,#0d6a4d)}
-.pump-board-rows button.is-on b{background:#2fd07b;color:#07341f}
-.pump-board-rows button.is-off{background:linear-gradient(135deg,#3a1d1b,#5a2722)}
-.pump-board-rows button.is-off b{background:#e2564a;color:#3d0d09}
-.pump-board-done{display:block;width:100%;margin-top:12px;padding:12px;border-radius:12px;background:#d7f36b;color:#173c37;font:800 13px Outfit;letter-spacing:.04em}
-@media(max-width:520px){.pump-board-panel{padding:16px}.pump-board-panel h2{font-size:21px}.pump-board-rows button{padding:9px 10px;font-size:12px}}
+.event-banner.parking{top:120px;background:linear-gradient(135deg,#6f5210,#a3771b);border-color:#ffe08a88;color:#fff3cf}

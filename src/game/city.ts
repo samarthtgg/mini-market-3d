@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { buildCarMesh, spinCarWheels } from './ventures'
 
 /**
  * Small city around the market: an extended main road with lane markings and a zebra crossing,
@@ -14,7 +15,7 @@ export const CITY_ROAD = { halfLength: 88, minZ: 26.5, maxZ: 38.5 } as const
 const HOUSE_TREE_GAP = 8.5
 
 type VehicleKind = 'car' | 'van' | 'bus'
-type Vehicle = { mesh: THREE.Mesh; x: number; z: number; dir: 1 | -1; speed: number }
+type Vehicle = { mesh: THREE.Object3D; x: number; z: number; dir: 1 | -1; speed: number; kind: VehicleKind }
 type Pedestrian = {
   root: THREE.Group
   legL: THREE.Mesh
@@ -230,10 +231,19 @@ export class CityLife {
   private readonly movers: Vehicle[] = []
   private readonly peds: Pedestrian[] = []
   private readonly litWindowMat: THREE.MeshStandardMaterial
+  private lampPoolMat?: THREE.MeshBasicMaterial
+  private readonly lampLights: THREE.PointLight[] = []
   private time = 0
 
   constructor(private readonly scene: THREE.Scene, private readonly lampGlass?: THREE.MeshStandardMaterial) {
-    this.litWindowMat = new THREE.MeshStandardMaterial({ color: '#6c7b83', roughness: 0.32, metalness: 0.1, emissive: col('#ffcf7a'), emissiveIntensity: 0.12 })
+    // Emissive window map: warm lit panes with dark frames. The map also tints the glass in daylight.
+    const windowTex = proceduralColorTexture('window-lit', 32, 32, (x, y) => {
+      const frame = x < 2 || y < 2 || x > 29 || y > 29 || Math.abs(x - 15.5) < 1.2 || Math.abs(y - 15.5) < 1.2
+      if (frame) return [22, 30, 36]
+      const warm = 176 + ((x * 7 + y * 5) % 44)
+      return [255, Math.min(255, warm + 46), Math.max(0, warm - 42)]
+    }, true)
+    this.litWindowMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: windowTex, roughness: 0.3, metalness: 0.12, emissive: col('#ffcf7a'), emissiveMap: windowTex, emissiveIntensity: 0.12 })
     this.buildGround()
     this.buildRoad()
     this.buildHouses()
@@ -246,6 +256,8 @@ export class CityLife {
   /** Windows light up after dark; the lamps share the market's roadside glass material. */
   setNight(night: number): void {
     this.litWindowMat.emissiveIntensity = 0.12 + 1.9 * night
+    if (this.lampPoolMat) this.lampPoolMat.opacity = 0.02 + 0.5 * night
+    for (const light of this.lampLights) light.intensity = 26 * night
   }
 
   update(dt: number): void {
@@ -255,6 +267,7 @@ export class CityLife {
       if (vehicle.dir > 0 && vehicle.x > CITY_ROAD.halfLength + 2) vehicle.x = -CITY_ROAD.halfLength - 6
       if (vehicle.dir < 0 && vehicle.x < -CITY_ROAD.halfLength - 2) vehicle.x = CITY_ROAD.halfLength + 6
       vehicle.mesh.position.x = vehicle.x
+      if (vehicle.kind === 'car') spinCarWheels(vehicle.mesh, vehicle.dir * vehicle.speed * dt)
     }
     for (const ped of this.peds) {
       ped.x += ped.dir * ped.speed * dt
@@ -270,9 +283,16 @@ export class CityLife {
   }
 
   private buildGround(): void {
+    const grass = proceduralColorTexture('city-grass', 128, 128, (x, y) => {
+      const n1 = ((x * 31 + y * 17 + x * y * 7) % 23) / 23
+      const n2 = ((x * 11 + y * 29) % 13) / 13
+      const v = 112 + n1 * 26 + n2 * 14
+      return [Math.round(v * 0.72), Math.round(v), Math.round(v * 0.62)]
+    }, true)
+    grass.repeat.set(24, 14)
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(220, 120),
-      new THREE.MeshStandardMaterial({ color: '#8b957e', roughness: 1 }),
+      new THREE.MeshStandardMaterial({ map: grass, bumpMap: grass, bumpScale: 0.05, roughness: 1 }),
     )
     ground.rotation.x = -Math.PI / 2
     ground.position.set(0, -0.09, 46)
@@ -295,7 +315,14 @@ export class CityLife {
     road.position.set(0, -0.04, (CITY_ROAD.minZ + CITY_ROAD.maxZ) / 2)
     this.scene.add(road)
 
-    const sidewalkMat = new THREE.MeshStandardMaterial({ color: '#b8b9ae', roughness: 0.66 })
+    const paver = proceduralColorTexture('city-paver', 64, 64, (x, y) => {
+      const joint = x % 16 < 1 || y % 16 < 1
+      const shade = 172 + ((x * 13 + y * 7) % 17)
+      const v = joint ? shade - 34 : shade
+      return [v, v - 2, v - 10]
+    }, true)
+    paver.repeat.set(8, 4)
+    const sidewalkMat = new THREE.MeshStandardMaterial({ map: paver, bumpMap: paver, bumpScale: 0.025, roughness: 0.7 })
     const addPaving = (x: number, z: number, w: number, d: number): void => {
       const paving = new THREE.Mesh(new THREE.PlaneGeometry(w, d), sidewalkMat)
       paving.rotation.x = -Math.PI / 2
@@ -374,7 +401,7 @@ export class CityLife {
         const cx = cursor + w / 2
         cursor += w + 0.7 + random() * 1.6
         if (Math.abs(cx) < row.minAbsX) continue
-        // Keep the frontage clear for the customer parking lot (right) and the big petrol pump (left).
+        // Keep the frontage clear for the customer parking lot and the loading dock.
         if (row.frontZ === 23.9) continue
 
         const tall = random() < row.tallChance
@@ -408,8 +435,20 @@ export class CityLife {
     }
 
     const unitBox = new THREE.BoxGeometry(1, 1, 1)
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 })
-    const roofMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82 })
+    const stucco = proceduralColorTexture('city-stucco', 64, 64, (x, y) => {
+      const v = 222 + ((x * 17 + y * 11 + x * y) % 21)
+      return [v, v - 2, v - 6]
+    }, true)
+    stucco.repeat.set(2, 2)
+    const roofTile = proceduralColorTexture('city-roof-tile', 64, 64, (x, y) => {
+      const ridge = y % 12 < 2 ? -34 : 0
+      const overlap = (x + (Math.floor(y / 12) % 2) * 6) % 12 < 1 ? -18 : 0
+      const v = 214 + ((x * 7 + y * 5) % 15) + ridge + overlap
+      return [v, v - 2, v - 4]
+    }, true)
+    roofTile.repeat.set(4, 3)
+    const wallMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: stucco, bumpMap: stucco, bumpScale: 0.03, roughness: 0.88 })
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#ffffff', map: roofTile, bumpMap: roofTile, bumpScale: 0.04, roughness: 0.82 })
     const doorMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 })
     const chimneyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 })
     const darkWindowMat = new THREE.MeshStandardMaterial({ color: '#2b3a44', roughness: 0.22, metalness: 0.25 })
@@ -428,6 +467,15 @@ export class CityLife {
   private buildLamps(): void {
     const postMat = new THREE.MeshStandardMaterial({ color: '#253a35', metalness: 0.7, roughness: 0.34 })
     const glassMat = this.lampGlass ?? new THREE.MeshStandardMaterial({ color: '#ffdc8a', emissive: col('#ffc45e'), emissiveIntensity: 1.2, roughness: 0.24 })
+    if (!glassMat.emissiveMap) {
+      glassMat.emissive = glassMat.emissive ?? col('#ffc45e')
+      glassMat.emissiveMap = proceduralColorTexture('lamp-lens', 32, 32, (x, y) => {
+        const frame = x < 2 || y < 2 || x > 29 || y > 29 || Math.abs(x - 15.5) < 1 || Math.abs(y - 15.5) < 1
+        if (frame) return [18, 20, 22]
+        const glow = 190 + ((x * 5 + y * 3) % 60)
+        return [glow, Math.round(glow * 0.84), Math.round(glow * 0.5)]
+      }, true)
+    }
     const posts: Instance[] = []
     const arms: Instance[] = []
     const lanterns: Instance[] = []
@@ -453,6 +501,35 @@ export class CityLife {
       makeInstanced(unitBoxSafe(), postMat, caps),
     ]
     for (const part of parts) if (part) this.scene.add(part)
+    // Soft light pools on the pavement plus a few real point lights with inverse-square falloff.
+    const poolTex = proceduralColorTexture('lamp-pool', 64, 64, (x, y) => {
+      const d = Math.hypot(x - 31.5, y - 31.5) / 32
+      const v = Math.max(0, 1 - d) ** 2 * 255
+      return [v, Math.round(v * 0.8), Math.round(v * 0.46)]
+    }, true)
+    this.lampPoolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, color: '#ffe0a0' })
+    const pools: Instance[] = []
+    for (const side of [-1, 1]) {
+      for (const x of [22, 36, 50, 64]) {
+        for (const edge of [-1, 1]) {
+          const postZ = edge < 0 ? 25.95 : 39.05
+          const poolMatrix = new THREE.Matrix4().compose(
+            new THREE.Vector3(side * x, 0.03, postZ + (edge < 0 ? -0.9 : 0.9)),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)),
+            new THREE.Vector3(9, 9, 1),
+          )
+          pools.push({ matrix: poolMatrix })
+        }
+      }
+    }
+    const poolMesh = makeInstanced(new THREE.PlaneGeometry(1, 1), this.lampPoolMat, pools)
+    if (poolMesh) { poolMesh.renderOrder = 2; this.scene.add(poolMesh) }
+    for (const x of [-50, -22, 22, 50]) {
+      const light = new THREE.PointLight('#ffd28a', 0, 24, 2)
+      light.position.set(x, 3.7, 26.4)
+      this.scene.add(light)
+      this.lampLights.push(light)
+    }
   }
 
   /** Street trees line both pavements: instanced trunks and two-tone crowns, no extra draw calls per tree. */
@@ -495,7 +572,7 @@ export class CityLife {
 
   private buildTraffic(): void {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.28 })
-    const carPaint = ['#c94f43', '#3f7fbf', '#e6b84d', '#58a36b', '#e8e3da', '#7a5ca8', '#d97b32', '#49545c'].map(col)
+    const carPaint = ['#c94f43', '#2f6fb5', '#e6b84d', '#3f8f5c', '#e8e3da', '#5b3f8c', '#d97b32', '#2a3036', '#1f8a86', '#a3242b']
     const busPaint = ['#c8622f', '#2e8a7a', '#d8a53c'].map(col)
     const lanes: { z: number; dir: 1 | -1; speed: number; kinds: VehicleKind[] }[] = [
       { z: 28.35, dir: 1, speed: 6.4, kinds: ['car', 'bus', 'car'] },
@@ -507,16 +584,27 @@ export class CityLife {
     const random = makeRng(77)
     for (const lane of lanes) {
       lane.kinds.forEach((kind, index) => {
-        const paint = kind === 'bus' ? pick(busPaint, random) : pick(carPaint, random)
-        const mesh = new THREE.Mesh(vehicleGeometry(kind, paint), material)
-        mesh.userData.dynamic = true
-        mesh.castShadow = false
-        mesh.receiveShadow = false
         const x = -CITY_ROAD.halfLength + 4 + ((index + 0.35 + random() * 0.3) / lane.kinds.length) * span
-        mesh.position.set(x, 0, lane.z)
-        mesh.rotation.y = lane.dir > 0 ? 0 : Math.PI
+        let mesh: THREE.Object3D
+        if (kind === 'car') {
+          // Realistic clearcoat cars for road traffic; the body faces +z so turn it along the lane.
+          const car = buildCarMesh(pick(carPaint, random))
+          car.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = false; m.receiveShadow = false } })
+          car.position.set(x, 0, lane.z)
+          car.rotation.y = lane.dir > 0 ? Math.PI / 2 : -Math.PI / 2
+          mesh = car
+        } else {
+          const paint = pick(busPaint, random)
+          const part = new THREE.Mesh(vehicleGeometry(kind, paint), material)
+          part.userData.dynamic = true
+          part.castShadow = false
+          part.receiveShadow = false
+          part.position.set(x, 0, lane.z)
+          part.rotation.y = lane.dir > 0 ? 0 : Math.PI
+          mesh = part
+        }
         this.scene.add(mesh)
-        this.movers.push({ mesh, x, z: lane.z, dir: lane.dir, speed: lane.speed })
+        this.movers.push({ mesh, x, z: lane.z, dir: lane.dir, speed: lane.speed, kind })
       })
     }
   }

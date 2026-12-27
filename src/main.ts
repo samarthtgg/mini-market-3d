@@ -24,14 +24,13 @@ async function boot(): Promise<void> {
   root.innerHTML = `<section class="boot"><div class="brand-mark">M</div><strong>MARKET DAY</strong><i></i><small>Opening the store…</small></section>
   <section class="title hidden"><div class="brand-mark">M</div><p class="eyebrow">YOUR STORE. YOUR STORY.</p><h1>MARKET DAY</h1><p>Supermarket 3D</p><div class="title-card"><b>Namaste! Your neighbourhood market is ready.</b><span>Start with one shelf • earn from shoppers • buy and place your own aisles</span><button data-act="play">OPEN THE STORE</button><button data-act="install" id="installApp" class="install-app hidden">INSTALL AS AN APP</button><small>Android: install from Chrome’s menu or use the install button when it appears.</small><small>WASD move · Mouse look · E use/place · G throw · R rotate · C camera · O shop · V fridge</small><small>Cross the road to your house: stock its fridge and shelf, eat, drink, wash and sleep to skip the night.</small></div></section>
   <header class="topbar hidden"><div class="brand-small"><b>M</b> MARKET DAY</div><div class="stats" aria-label="Store stats"><span class="stat-card stat-cash"><small>CASH</small><b><i>₹</i><strong id="cash">250</strong></b></span><span class="stat-card"><small>SALES</small><b><i>₹</i><strong id="revenue">0</strong></b></span><span class="stat-card"><small>GUESTS</small><b><strong id="served">0</strong></b></span><span class="stat-card"><small>STORE LVL</small><b><strong id="level">1</strong></b></span></div><button data-act="inventory" class="inv-btn">STORE <small>☰</small></button><button data-act="shopToggle" class="shop-toggle" aria-label="Open shop" title="Open shop">OPEN</button><button data-act="camera">CAMERA</button><button data-act="pause">Ⅱ</button><div class="needs" id="needs" aria-label="Your needs"><div class="need" data-need="hunger" title="Hunger"><span class="need-icon" aria-hidden="true">🍚</span><div class="need-track"><i id="need-hunger"></i></div></div><div class="need" data-need="thirst" title="Thirst"><span class="need-icon" aria-hidden="true">💧</span><div class="need-track"><i id="need-thirst"></i></div></div><div class="need" data-need="energy" title="Energy"><span class="need-icon" aria-hidden="true">⚡</span><div class="need-track"><i id="need-energy"></i></div></div><div class="need" data-need="hygiene" title="Hygiene"><span class="need-icon" aria-hidden="true">🧼</span><div class="need-track"><i id="need-hygiene"></i></div></div></div></header>
-  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div><div class="event-banner hidden" id="cashEvent" role="status"></div><div class="event-banner launch hidden" id="launchEvent" role="status"></div><div class="event-banner parking hidden" id="parkingEvent" role="status"></div>
+  <div class="crosshair hidden">＋</div><div class="prompt hidden" id="prompt">Visit a checkout to serve your guests</div><div class="order hidden" id="order"></div><section class="checkout-panel hidden" id="checkoutPanel" aria-live="polite"></section><div class="toast" id="toast"></div><div class="event-banner hidden" id="cashEvent" role="status"></div><div class="event-banner parking hidden" id="parkingEvent" role="status"></div>
   <div class="controls hidden"><div class="stick"><i></i></div><div class="touch-actions"><button data-touch="interact">SCAN / USE</button><button data-touch="fridge" id="fridgeAction" class="hidden">OPEN FRIDGE</button><button data-touch="throw" id="carryAction" class="hidden">THROW</button><button data-touch="rotate" id="rotateAction" class="hidden">ROTATE</button><button data-act="camera" class="camera-touch" aria-label="Switch camera view">FIRST PERSON</button></div></div>
-  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><div class="cashier-shift" id="cleanerShift" aria-live="polite">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="cleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><div class="first-floor-card"><h3>Second floor</h3><p id="firstFloorStatus">Door locked · needs ₹5,000 permit</p><button data-act="unlockFirstFloor" id="unlockFirstFloor">Get permit · ₹5,000</button></div><div class="venture-card"><h3>Parking lot</h3><p id="parkingStatus">Loading…</p><button data-act="expandParking" id="parkingExpand">Expand parking · ₹1,500</button></div><div class="venture-card"><h3>Security</h3><p id="securityStatus">Loading…</p><button data-act="toggleCctv" id="cctvToggle">CCTV monitoring OFF</button><button data-act="hireGuard" id="guardRent"><span>Rent security guard · 1 hour</span><b>₹500</b></button></div><div class="venture-card"><h3>Petrol pump</h3><p id="petrolStatus">Loading…</p><button data-act="unlockPetrol" id="petrolUnlock">Unlock petrol pump · ₹6,000</button><div id="petrolControls" class="hidden"><button data-act="orderFuel" data-litres="100" id="fuelOrder100">Order tanker · 100 L · ₹6,800</button><button data-act="orderFuel" data-litres="500" id="fuelOrder500">Order tanker · 500 L · ₹34,000</button><button data-act="hirePumpStaff" id="pumpStaffRent">Rent pump attendant · 1 hour · ₹1,200</button><div id="pumpOptions" class="pump-options"></div></div></div><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
-  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="supplier-picker"><label><span>Supplier</span><select id="supplierSelect"><option value="local">Local supplier · base price · 30 s van</option><option value="wholesale">Wholesale depot · 15% cheaper · 75 s van</option><option value="premium">Premium distributor · 20% higher · 12 s van</option></select></label><label class="express-toggle"><input type="checkbox" id="expressOrder"><span>Express van · +10% price · arrives at once</span></label></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button><button data-computer-tab="pump">Pump supplies</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section><section data-tab-panel="pump" class="hidden"><h3>Petrol pump supplies</h3><p>Every tyre service uses one tyre. Keep the tyre rack full, or the tyre service stops.</p><div class="supplier-list"><div class="supplier-row"><span><b>Tyre stock</b><small id="tyreStockStatus">0 / 40 tyres in stock</small></span><button data-act="buyTyres" id="tyreBuy">Buy 5 tyres · ₹300</button></div></div></section></aside>
-  <aside class="pump-board-panel hidden" id="pumpBoardPanel" role="dialog" aria-label="Petrol pump service board"><button class="close" data-act="closePumpBoard" aria-label="Close service board">×</button><p class="eyebrow">SERVICE BOARD · CAR ENTRY</p><h2>Fuel &amp; car wash ON / OFF</h2><p class="pump-board-note">Cars come only for services that are ON. Tap a service to switch it. OFF rows stop that car type from coming to the pump.</p><div id="pumpBoardRows" class="pump-board-rows"></div><button class="pump-board-done" data-act="closePumpBoard">Done</button></aside>
+  <aside class="panel hidden" id="panel"><button class="close" data-act="close">×</button><p class="eyebrow">BACK OFFICE</p><h2>Store management</h2><div class="panel-grid"><div class="inventory"><h3>Inventory</h3><div id="inventoryRows"></div></div><div class="manage"><h3>Grow your market</h3><p>Start with one small shelf and a little stock. Scan baskets to earn cash, then buy fixtures and position your own layout.</p><div class="cashier-shift" id="cashierShift" aria-live="polite">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="cashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button><div class="cashier-shift" id="cleanerShift" aria-live="polite">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="cleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button><button data-act="expand">Expand store <b id="expandCost">₹1,200</b></button><div class="first-floor-card"><h3>Second floor</h3><p id="firstFloorStatus">Door locked · needs ₹5,000 permit</p><button data-act="unlockFirstFloor" id="unlockFirstFloor">Get permit · ₹5,000</button></div><div class="venture-card"><h3>Parking lot</h3><p id="parkingStatus">Loading…</p><button data-act="expandParking" id="parkingExpand">Expand parking · ₹1,500</button></div><div class="venture-card"><h3>Security</h3><p id="securityStatus">Loading…</p><button data-act="toggleCctv" id="cctvToggle">CCTV monitoring OFF</button><button data-act="hireGuard" id="guardRent"><span>Rent security guard · 1 hour</span><b>₹500</b></button></div><h3>Today</h3><p>Team: <b id="staff">0</b> · Store level: <b id="storeLevel">1</b></p></div></div></aside>
+  <aside class="computer-panel hidden" id="computerPanel"><button class="close" data-act="computerClose">×</button><p class="eyebrow">SUPPLIER TERMINAL</p><h2>Supplier market</h2><p>Browse neighbourhood staples, snacks, fresh produce and home essentials. Order stock here, then collect it at the delivery point.</p><div class="delivery-status" id="deliveryStatus"></div><div class="supplier-picker"><label><span>Supplier</span><select id="supplierSelect"><option value="local">Local supplier · base price · 30 s van</option><option value="wholesale">Wholesale depot · 15% cheaper · 75 s van</option><option value="premium">Premium distributor · 20% higher · 12 s van</option></select></label><label class="express-toggle"><input type="checkbox" id="expressOrder"><span>Express van · +10% price · arrives at once</span></label></div><div class="shortage-alert hidden" id="shortageAlert" role="status"></div><nav class="computer-tabs" aria-label="Supplier sections"><button data-computer-tab="products" class="is-active">Products</button><button data-computer-tab="fixtures">Fixtures</button><button data-computer-tab="decorations">Decorations</button><button data-computer-tab="pricing">Pricing</button></nav><section data-tab-panel="products"><h3 class="catalog-title">Products <small id="catalogCount">56 SKUs</small></h3><label class="catalog-search"><span>Find a product</span><input id="catalogSearch" type="search" placeholder="Rice, apples, milk…" autocomplete="off"></label><div class="catalog-filters" id="catalogFilters" aria-label="Filter products"></div><div class="catalog-grid" id="supplierRows"></div></section><section data-tab-panel="fixtures" class="hidden"><h3>Fixtures &amp; delivery</h3><div class="supplier-list" id="fixtureRows"></div></section><section data-tab-panel="decorations" class="hidden"><div class="decoration-heading"><div><h3>Decorations collection</h3><p>Browse all 35 decorations. Choose any item to preview and place it in your market or in your house.</p></div><span class="decoration-count">35 ITEMS</span></div><div class="decoration-grid" id="decorationRows"></div></section><section data-tab-panel="pricing" class="hidden"><h3>Set product prices</h3><p>Loss · Maintain · Profit · Very High</p><div class="pricing-list" id="pricingRows"></div></section></aside>
   <section class="day-report hidden" id="dayReport" aria-live="polite"><p class="eyebrow">DAY-END REPORT</p><h2 id="dayReportTitle">Day 1</h2><div class="day-report-rows"><div><span>Sales</span><b id="dayReportSales">₹0</b></div><div><span>Costs</span><b id="dayReportCosts">₹0</b></div><div id="dayReportProfitRow"><span>Profit</span><b id="dayReportProfit">₹0</b></div><div><span>Lost shoppers</span><b id="dayReportLost">0</b></div></div><button data-act="closeDayReport">Continue trading</button></section>
   <section class="pause hidden"><h2>Store paused</h2><button data-act="resume">Continue trading</button><button data-act="settings">Settings &amp; graphics</button><button data-act="inventory">Manage store</button><button data-act="title">Close for today</button></section>
-  <section class="settings hidden"><button data-act="settingsClose" aria-label="Close settings">×</button><h2>Settings</h2><div class="day-ledger"><div class="day-ledger-top"><b id="dayCounter">DAY 1</b><span id="dayClock">06:00</span></div><span id="electricityStatus">Electricity ₹10 / day</span><span id="cleanlinessStatus">Waste: 0 · Store clean</span></div><div class="settings-controls"><label class="setting-row"><span>Music</span><input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Sound effects</span><input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Camera-look sensitivity</span><output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label class="setting-row"><span>Graphics quality</span><select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label></div><div class="settings-staff"><h3>Staff</h3><p>Hire workers here. The pump attendant walks to each car and serves it. Without an attendant, stand next to the car to do the work yourself.</p><div class="staff-row"><div class="cashier-shift" id="setCashierShift">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="setCashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button></div><div class="staff-row"><div class="cashier-shift" id="setCleanerShift">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="setCleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button></div><div class="staff-row"><div class="cashier-shift" id="setGuardShift">No guard hired · ₹500 for one hour</div><button data-act="hireGuard" id="setGuardRent"><span>Rent security guard · 1 hour</span><b>₹500</b></button></div><div class="staff-row"><div class="cashier-shift" id="setPumpShift">No pump attendant · ₹1,200 for one hour</div><button data-act="hirePumpStaff" id="setPumpStaffRent"><span>Rent pump attendant · 1 hour</span><b>₹1,200</b></button></div></div><button data-act="settingsClose">Done</button></section>`
+  <section class="settings hidden"><button data-act="settingsClose" aria-label="Close settings">×</button><h2>Settings</h2><div class="day-ledger"><div class="day-ledger-top"><b id="dayCounter">DAY 1</b><span id="dayClock">06:00</span></div><span id="electricityStatus">Electricity ₹10 / day</span><span id="cleanlinessStatus">Waste: 0 · Store clean</span></div><div class="settings-controls"><label class="setting-row"><span>Music</span><input name="musicVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Sound effects</span><input name="sfxVolume" type="range" min="0" max="1" step=".05"></label><label class="setting-row"><span>Camera-look sensitivity</span><output id="sensitivityValue">1.0×</output><input name="sensitivity" type="range" min=".2" max="3" step=".1" aria-label="Camera-look sensitivity"></label><label class="setting-row"><span>Graphics quality</span><select name="quality"><option value="low">Battery saver</option><option value="medium">Balanced</option><option value="high">Ultra</option></select></label></div><div class="settings-staff"><h3>Staff</h3><p>Hire workers here for your market and parking lot.</p><div class="staff-row"><div class="cashier-shift" id="setCashierShift">No cashier rented · ₹600 for one hour</div><button data-act="hire" id="setCashierRent"><span>Rent cashier · 1 hour</span><b>₹600</b></button></div><div class="staff-row"><div class="cashier-shift" id="setCleanerShift">No cleaner hired · ₹100 for one hour</div><button data-act="hireCleaner" id="setCleanerRent"><span>Hire cleaner · 1 hour</span><b>₹100</b></button></div><div class="staff-row"><div class="cashier-shift" id="setGuardShift">No guard hired · ₹500 for one hour</div><button data-act="hireGuard" id="setGuardRent"><span>Rent security guard · 1 hour</span><b>₹500</b></button></div></div><button data-act="settingsClose">Done</button></section>`
 
   const show = (selector: string) => {
     for (const element of root.querySelectorAll<HTMLElement>('.title,.topbar,.crosshair,.prompt,.order,.controls,.panel,.computer-panel,.pause,.settings,.day-report')) element.classList.add('hidden')
@@ -86,8 +85,7 @@ async function boot(): Promise<void> {
   const q = <T extends HTMLElement>(selector: string): T => { let node = nodeCache.get(selector); if (!node) { node = root.querySelector<T>(selector)!; nodeCache.set(selector, node) } return node as T }
   const textCache = new Map<string, string>()
   const setText = (selector: string, value: string) => { if (textCache.get(selector) !== value) { textCache.set(selector, value); q(selector).textContent = value } }
-  let lastCatalogKey = '', lastCheckoutKey = '', lastInventoryKey = '', lastPricingKey = '', lastDecorKey = '', lastFixtureKey = '', lastBoardKey = ''
-  let boardWasOpen = false
+  let lastCatalogKey = '', lastCheckoutKey = '', lastInventoryKey = '', lastPricingKey = '', lastDecorKey = '', lastFixtureKey = ''
   let shownDayReportKey = ''
   const closeDayReport = () => {
     root.querySelector('.day-report')!.classList.add('hidden')
@@ -138,7 +136,6 @@ async function boot(): Promise<void> {
   }
 
   const cashEventBanner = root.querySelector<HTMLElement>('#cashEvent')!
-  const launchEventBanner = root.querySelector<HTMLElement>('#launchEvent')!
   const parkingEventBanner = root.querySelector<HTMLElement>('#parkingEvent')!
   const renderCashEvent = () => {
     const event = snap?.cashEvent
@@ -148,15 +145,6 @@ async function boot(): Promise<void> {
     const text = `CASH EVENT · +₹${event.amount.toLocaleString('en-IN')} · ${formatLease(remaining)} left`
     if (cashEventBanner.textContent !== text) cashEventBanner.textContent = text
     cashEventBanner.classList.remove('hidden')
-  }
-  const renderLaunchEvent = () => {
-    const event = snap?.launchEvent
-    if (!event?.active) { launchEventBanner.classList.add('hidden'); return }
-    const remaining = Math.max(0, Math.ceil((event.endsAt - Date.now()) / 1000))
-    if (remaining <= 0) { game?.checkCashEvent(); if (!snap?.launchEvent?.active) { launchEventBanner.classList.add('hidden'); return } }
-    const text = `PETROL PUMP LAUNCH EVENT · +₹${event.amount.toLocaleString('en-IN')} · ${formatLease(remaining)} left`
-    if (launchEventBanner.textContent !== text) launchEventBanner.textContent = text
-    launchEventBanner.classList.remove('hidden')
   }
   const renderParkingEvent = () => {
     const event = snap?.parkingEvent
@@ -217,33 +205,6 @@ async function boot(): Promise<void> {
     parkingButton.disabled = (parkingMaxed && !parkingEventPending) || state.cash < parking.upgradeCost
     const parkingLabel = parkingMaxed ? (parkingEventPending ? 'Claim ₹20,000 grand opening event' : 'Parking lot is full size') : `Expand parking · ₹${parking.upgradeCost.toLocaleString('en-IN')}`
     if (parkingButton.textContent !== parkingLabel) parkingButton.textContent = parkingLabel
-    const petrol = state.petrol
-    const petrolText = !petrol.unlocked ? 'Locked · unlock the big petrol pump for ₹6,000. A ₹10,000 launch event starts at once. Unlock includes 120 L starter fuel.' : `Fuel tank: ${petrol.fuel} / ${petrol.capacity} L · Tyres: ${petrol.tyres} / ${petrol.tyreMax} · Petrol ₹${petrol.pricePerLitre}/L · Buy ₹${petrol.costPerLitre}/L · 3 fuel lanes, car wash, air, oil and tyre service · fuel cars come when the tank has fuel and a fuel lane is ON${petrol.fuel < 8 ? ' · TANK EMPTY: order a tanker' : ''} · tyres are used by each tyre service, buy more in the computer${petrol.attendantSeconds > 0 ? ` · attendant on shift ${formatLease(petrol.attendantSeconds)} (serves every car)` : ' · no pump attendant: hire one in Settings or stand near the car'}${petrol.tankerLitres > 0 ? ` · ${petrol.tankerLitres} L tanker arriving` : ''}`
-    setText('#petrolStatus', petrolText)
-    const pumpOptions = q<HTMLElement>('#pumpOptions')
-    const pumpOptionsHtml = petrol.options.map(option => `<button data-act="togglePumpOption" data-option="${option.id}"${option.enabled ? '' : ' class="is-off"'}>${escapeHTML(option.name)} · ₹${option.price} · ${option.enabled ? 'ON' : 'OFF'}</button>`).join('')
-    if (pumpOptions && pumpOptions.dataset.sig !== pumpOptionsHtml) { pumpOptions.dataset.sig = pumpOptionsHtml; pumpOptions.innerHTML = pumpOptionsHtml }
-    setText('#tyreStockStatus', `${petrol.tyres} / ${petrol.tyreMax} tyres in stock · each tyre service uses 1 tyre`)
-    const tyreBuy = q<HTMLButtonElement>('#tyreBuy')
-    const tyreFull = petrol.tyres + petrol.tyrePack > petrol.tyreMax
-    tyreBuy.disabled = tyreFull || state.cash < petrol.tyreCost
-    const tyreLabel = tyreFull ? 'Tyre rack is full' : state.cash < petrol.tyreCost ? `Need ₹${petrol.tyreCost}` : `Buy ${petrol.tyrePack} tyres · ₹${petrol.tyreCost}`
-    if (tyreBuy.textContent !== tyreLabel) tyreBuy.textContent = tyreLabel
-    const petrolUnlock = q<HTMLButtonElement>('#petrolUnlock')
-    petrolUnlock.classList.toggle('hidden', petrol.unlocked)
-    petrolUnlock.disabled = state.cash < 6000
-    const petrolUnlockLabel = state.cash >= 6000 ? 'Unlock petrol pump · ₹6,000' : 'Need ₹6,000 to unlock'
-    if (petrolUnlock.textContent !== petrolUnlockLabel) petrolUnlock.textContent = petrolUnlockLabel
-    q<HTMLElement>('#petrolControls').classList.toggle('hidden', !petrol.unlocked)
-    const fuel100 = q<HTMLButtonElement>('#fuelOrder100')
-    const fuel500 = q<HTMLButtonElement>('#fuelOrder500')
-    fuel100.disabled = !!petrol.tankerLitres || state.cash < 100 * petrol.costPerLitre
-    fuel500.disabled = !!petrol.tankerLitres || state.cash < 500 * petrol.costPerLitre
-    const pumpStaff = q<HTMLButtonElement>('#pumpStaffRent')
-    const pumpStaffActive = petrol.attendantSeconds > 0
-    pumpStaff.disabled = pumpStaffActive || state.cash < 1200
-    const pumpStaffLabel = pumpStaffActive ? 'Attendant on shift · walks to each car' : 'Rent pump attendant · 1 hour · ₹1,200 · serves every car'
-    if (pumpStaff.textContent !== pumpStaffLabel) pumpStaff.textContent = pumpStaffLabel
     const cleanerShift = q<HTMLElement>('#cleanerShift')
     const cleanerRent = q<HTMLButtonElement>('#cleanerRent')
     const cleanerActive = state.cleanerSeconds > 0
@@ -268,7 +229,6 @@ async function boot(): Promise<void> {
       }
     }
     renderCashEvent()
-    renderLaunchEvent()
     renderParkingEvent()
     for (const cameraButton of root.querySelectorAll<HTMLButtonElement>('[data-act="camera"]')) cameraButton.textContent = state.camera === 'third' ? 'FIRST PERSON' : 'THIRD PERSON'
     const shopToggle = q<HTMLButtonElement>('[data-act="shopToggle"]')
@@ -302,7 +262,6 @@ async function boot(): Promise<void> {
     syncStaffRow('#setCashierShift', '#setCashierRent', cashierActive, cashierText, 'Cashier currently on shift', 'Rent cashier · 1 hour', '₹600', cashierActive || state.cash < 600)
     syncStaffRow('#setCleanerShift', '#setCleanerRent', cleanerActive, cleanerText, 'Cleaner currently on shift', 'Hire cleaner · 1 hour', '₹100', cleanerActive || state.cash < 100)
     syncStaffRow('#setGuardShift', '#setGuardRent', security.guardSeconds > 0, security.guardSeconds > 0 ? `GUARD ON SHIFT · ${formatLease(security.guardSeconds)} remaining · patrolling` : 'No guard hired · ₹500 buys one hour', 'Guard currently on shift', 'Rent security guard · 1 hour', '₹500', security.guardSeconds > 0 || state.cash < 500)
-    syncStaffRow('#setPumpShift', '#setPumpStaffRent', petrol.attendantSeconds > 0, petrol.attendantSeconds > 0 ? `PUMP ATTENDANT ON SHIFT · ${formatLease(petrol.attendantSeconds)} remaining · serving cars` : petrol.unlocked ? 'No pump attendant · cars wait until you hire one or stand near the car' : 'Unlock the petrol pump first', 'Attendant on shift · serving cars', 'Rent pump attendant · 1 hour', '₹1,200', petrol.attendantSeconds > 0 || state.cash < 1200 || !petrol.unlocked)
     setText('#expandCost', state.level >= 3 ? 'MAX' : `₹${state.level === 1 ? 1200 : 2400}`)
     setText('#prompt', state.prompt || 'Walk to a checkout counter and press E, or tap the counter, to use the cashier view')
     setText('#order', state.checkout ? `CHECKOUT · ${state.checkout.method.toUpperCase()} · ₹${state.checkout.total.toFixed(2)}${state.checkout.stage === 'change' ? ` · CHANGE ₹${state.checkout.changeDue.toFixed(2)} · SELECTED ₹${state.checkout.changeGiven.toFixed(2)}` : state.checkout.stage === 'card-reader' ? ' · POS TERMINAL' : ''}` : state.order ? `CUSTOMER BASKET · ${state.order}` : '')
@@ -387,7 +346,7 @@ async function boot(): Promise<void> {
     if (controlsLocked !== checkoutWasVisible) {
       checkoutWasVisible = controlsLocked
       if (controlsLocked) input.unlockPointer()
-      else if (game?.mode === 'playing' && !state.computerOpen && !state.pumpBoardOpen) input.lockPointer()
+      else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
     }
     const inventoryKey = JSON.stringify([state.stock.map(product => [product.id, product.qty, product.price, product.tier]), state.deliveries, state.dropped, state.carrying])
     if (inventoryKey !== lastInventoryKey) {
@@ -410,19 +369,6 @@ async function boot(): Promise<void> {
       if (state.computerOpen) input.unlockPointer()
       else input.lockPointer()
       computerWasOpen = state.computerOpen
-    }
-    const boardPanel = q<HTMLElement>('#pumpBoardPanel')
-    boardPanel.classList.toggle('hidden', !state.pumpBoardOpen)
-    if (state.pumpBoardOpen) q('#panel').classList.add('hidden')
-    if (state.pumpBoardOpen !== boardWasOpen) {
-      if (state.pumpBoardOpen) input.unlockPointer()
-      else if (game?.mode === 'playing' && !state.computerOpen) input.lockPointer()
-      boardWasOpen = state.pumpBoardOpen
-    }
-    const boardRowsKey = JSON.stringify(state.petrol.options)
-    if (state.pumpBoardOpen && boardRowsKey !== lastBoardKey) {
-      lastBoardKey = boardRowsKey
-      q('#pumpBoardRows').innerHTML = state.petrol.options.map(option => `<button data-act="togglePumpOption" data-option="${option.id}" class="${option.enabled ? 'is-on' : 'is-off'}"><span>${escapeHTML(option.name)}</span><small>₹${option.price}${option.id === 'wash' || option.id === 'air' || option.id === 'oil' || option.id === 'tyre' ? ' · service' : ' / litre'}</small><b>${option.enabled ? 'ON' : 'OFF'}</b></button>`).join('')
     }
     const deliveryCount = state.deliveries.length
     const deliveryUnits = state.deliveries.reduce((sum, delivery) => sum + delivery.qty, 0)
@@ -509,7 +455,6 @@ async function boot(): Promise<void> {
       }
       case 'close': root.querySelector('#panel')!.classList.add('hidden'); break
       case 'computerClose': game?.closeComputer(); break
-      case 'closePumpBoard': game?.closePumpBoard(); break
       case 'orderDelivery': { const card = button.closest<HTMLElement>('.product-card'); const cartons = Number(card?.querySelector<HTMLInputElement>('[data-order-cartons]')?.value); game?.orderDelivery(button.dataset.id ?? '', cartons, { supplier: supplierId, express: expressOrder }); break }
       case 'buyFixture': game?.buyFixture(button.dataset.id ?? ''); break
       case 'buyDecoration': game?.buyDecoration(button.dataset.id ?? ''); break
@@ -519,11 +464,6 @@ async function boot(): Promise<void> {
       case 'expandParking': game?.expandParking(); break
       case 'toggleCctv': game?.toggleCctv(); break
       case 'hireGuard': game?.hireGuard(); break
-      case 'unlockPetrol': game?.unlockPetrol(); break
-      case 'orderFuel': game?.orderFuel(Number(button.dataset.litres)); break
-      case 'hirePumpStaff': game?.hirePumpStaff(); break
-      case 'buyTyres': game?.buyTyres(); break
-      case 'togglePumpOption': game?.togglePumpOption(button.dataset.option ?? ''); break
       case 'cashierClose': game?.closeCashierView(); break
       case 'expand': game?.expand(); break
       case 'title': input.unlockPointer(); openTitle(); break
@@ -581,7 +521,7 @@ async function boot(): Promise<void> {
   })
   loop = new GameLoop({ beforeFrame: dt => input.update(dt), step: dt => game?.step(dt), render: (alpha, dt) => game?.render(alpha, dt) })
   loop.start()
-  window.setInterval(() => { renderCashEvent(); renderLaunchEvent(); renderParkingEvent() }, 500)
+  window.setInterval(() => { renderCashEvent(); renderParkingEvent() }, 500)
   new TouchControls(root, input, () => game?.mode === 'playing')
   window.setTimeout(() => { root.querySelector('.boot')?.classList.add('hidden'); show('.title') }, 600)
   ;(window as any).__game = { game, input, save, renderer, loop, get snapshot() { return snap } }

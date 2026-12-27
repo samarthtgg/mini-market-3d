@@ -31,13 +31,6 @@ export function startCashEvent(raw: string | null, now: number): CashEventStart 
   return { state: { startedAt: now, endsAt: now + CASH_EVENT_SECONDS * 1000 }, grant: CASH_EVENT_AMOUNT }
 }
 
-/** Start a timed event once with a custom grant amount. A second call grants no more cash. */
-export function startCashGrantEvent(raw: string | null, now: number, amount: number): CashEventStart {
-  const existing = parseCashEvent(raw)
-  if (existing) return { state: existing, grant: 0 }
-  return { state: { startedAt: now, endsAt: now + CASH_EVENT_SECONDS * 1000 }, grant: amount }
-}
-
 /** Whole seconds left in the event, or 0 when it is over. */
 export function cashEventRemaining(state: CashEventState | null, now: number): number {
   return state ? Math.max(0, Math.ceil((state.endsAt - now) / 1000)) : 0
