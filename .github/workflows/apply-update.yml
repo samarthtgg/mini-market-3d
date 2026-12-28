@@ -1,0 +1,32 @@
+name: Apply update archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Public URL of the update archive
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch and unpack update
+        run: |
+          curl -fsSL -o /tmp/update.tgz "${{ inputs.url }}"
+          tar -xzf /tmp/update.tgz -C .
+      - name: Commit and push
+        run: |
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Add town, realistic people, book/bakery fixtures and staff panel"
+          git push
