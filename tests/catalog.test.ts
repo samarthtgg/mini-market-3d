@@ -4,9 +4,10 @@ import { DAY_NIGHT, decorCatalog, isNightAt } from '../src/game/game'
 import { productPhoto } from '../src/ui/product-photo'
 
 describe('supermarket supplier catalog', () => {
-  it('contains the original six products plus fifty more distinct, orderable Indian-market SKUs', () => {
-    expect(productCatalog).toHaveLength(91)
-    expect(new Set(productCatalog.map(product => product.id)).size).toBe(91)
+  it('contains distinct, orderable Indian-market SKUs, including 30 books', () => {
+    expect(productCatalog).toHaveLength(101)
+    expect(new Set(productCatalog.map(product => product.id)).size).toBe(101)
+    expect(productCatalog.filter(product => product.category === 'Books')).toHaveLength(30)
     expect(productCatalog.slice(0, 6).map(product => product.id)).toEqual(['rice', 'masala', 'milk', 'juice', 'bread', 'banana'])
     for (const product of productCatalog) {
       expect(product.name.trim().length).toBeGreaterThan(0)
