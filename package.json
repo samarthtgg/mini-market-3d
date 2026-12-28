@@ -1,7 +1,10 @@
 {
   "name": "marketday",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Market Day: Supermarket 3D",
+  "author": "Market Day",
+  "main": "electron/main.cjs",
   "type": "module",
   "scripts": {
     "dev": "node scripts/manus-game-assets/restore.mjs && vite --config scripts/manus-game-assets/vite.config.mjs",
@@ -10,15 +13,38 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
-    "manus:build-source": "tsc --noEmit && vite build && node scripts/check-size.mjs"
+    "manus:build-source": "tsc --noEmit && vite build && node scripts/check-size.mjs",
+    "icons": "node scripts/app-icons.mjs",
+    "icons:store": "node scripts/store-assets.mjs",
+    "desktop": "electron .",
+    "desktop:build": "pnpm build && electron-builder --win nsis portable --x64",
+    "desktop:build:linux": "pnpm build && electron-builder --linux AppImage --x64",
+    "android:sync": "pnpm build && cap sync android",
+    "android:apk": "cd android && ./gradlew assembleRelease",
+    "android:aab": "cd android && ./gradlew bundleRelease"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "electron-winstaller",
+      "esbuild",
+      "sharp"
+    ]
   },
   "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.186.1"
   },
   "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.2.1",
     "@types/three": "^0.186.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "playwright": "^1.63.0",
+    "sharp": "0.35.6",
     "typescript": "^5.9.3",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"

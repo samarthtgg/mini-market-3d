@@ -1,0 +1,43 @@
+appId: com.samarth.marketday
+productName: Market Day
+copyright: Copyright © 2026 Market Day
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - "!node_modules/**/*"
+asar: true
+npmRebuild: false
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Market Day
+  uninstallDisplayName: Market Day
+  deleteAppDataOnUninstall: false
+  artifactName: Market-Day-${version}-win-x64-setup.${ext}
+portable:
+  artifactName: Market-Day-${version}-win-x64-portable.${ext}
+  unicode: true
+linux:
+  icon: build/icon.png
+  category: Game
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  artifactName: Market-Day-${version}-linux-x64.${ext}

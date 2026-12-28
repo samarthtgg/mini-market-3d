@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Market Day</string>
+    <string name="title_activity_main">Market Day</string>
+    <string name="package_name">com.samarth.marketday</string>
+    <string name="custom_url_scheme">com.samarth.marketday</string>
+</resources>

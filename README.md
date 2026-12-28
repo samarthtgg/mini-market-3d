@@ -8,6 +8,13 @@ A playable Three.js supermarket simulator set in a modern Indian neighbourhood m
 
 The game is built and published from the `main` branch using GitHub Actions and GitHub Pages.
 
+## Get the app
+
+- **Windows PC:** run `release/Market-Day-1.0.0-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.0-win-x64-portable.zip` and run `Market Day.exe`.
+- **Android:** install `release/Market-Day-1.0.0-android.apk` on a phone, or upload `release/Market-Day-1.0.0-android.aab` to Google Play Console.
+
+Release files are built locally and are not stored in git. See [docs/STORE_RELEASE.md](docs/STORE_RELEASE.md) for build commands, signing details and the Google Play checklist.
+
 ## Features
 
 - A 3D supermarket with produce and grocery displays, refrigerators, bakery and snack areas, two checkouts, and back-office management.
@@ -41,6 +48,15 @@ pnpm test
 ```
 
 The generated GLB and sharing-image assets are included in this repository. The project uses Three.js, TypeScript, Vite and Vitest.
+
+Desktop and mobile packages:
+
+```sh
+pnpm desktop:build        # Windows installer and portable exe (electron-builder)
+pnpm android:sync         # copy the web build into android/
+pnpm android:aab          # signed Google Play bundle
+pnpm android:apk          # signed APK for testing
+```
 
 ## Project structure
 

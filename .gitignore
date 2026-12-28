@@ -1,6 +1,13 @@
 node_modules/
 dist/
 shots/
+release/
+android/keystore/
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
 /.manus-webdev/preview-identity.json
 # Assets restored from assets.lock.json
 /assets/models/store-manager-rigged.glb
