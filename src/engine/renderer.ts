@@ -13,18 +13,23 @@ type Preset = {
   envIntensity: number; exposure: number
   grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
 }
+// Shadow maps use PCF soft shadows everywhere. VSM soft shadows cost much more on phones and laptops.
+// Post-processing (bloom, SSAO, colour grading) runs only on high, so medium renders the scene directly.
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.4, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, softShadows: true, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.62, exposure: 1.0, grading: true, saturation: 1.07, contrast: 1.045, temperature: 0.025, vignette: 0.14 },
-  high: { pixelRatio: 2.5, shadows: true, shadowMap: 4096, softShadows: true, bloom: true, ssao: true, antialias: true, bloomStrength: 0.55, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 1.0, exposure: 1.12, grading: true, saturation: 1.15, contrast: 1.1, temperature: 0.04, vignette: 0.28 },
+  low: { pixelRatio: 1, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: false, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.35, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
+  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 1024, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.55, exposure: 1.0, grading: false, saturation: 1.05, contrast: 1.04, temperature: 0.02, vignette: 0 },
+  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, softShadows: false, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
-  if (coarse || cores <= 4) return 'medium'
-  return 'high'
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  if (coarse) return cores >= 8 && (memory ?? 4) >= 6 ? 'medium' : 'low'
+  if (cores >= 8 && (memory === undefined || memory >= 8)) return 'high'
+  if (cores >= 4) return 'medium'
+  return 'low'
 }
 
 /** A procedural HDR-style image: gradient sky, bright sun, warm and cool bounce panels. Used as image-based lighting. */
@@ -124,7 +129,7 @@ export class Renderer {
   private fastFor = 0
   private bloomEnabled = true
   private readonly tunedScenes = new WeakSet<THREE.Scene>()
-  private static readonly MIN_SCALE = 0.85
+  private static readonly MIN_SCALE = 0.5
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
@@ -170,11 +175,7 @@ export class Renderer {
       this.gl.shadowMap.type = shadowType
       this.gl.shadowMap.needsUpdate = true
       // Shadow map type is part of every shader program; rebuild materials so the change shows at once.
-      this.lastScene?.traverse(object => {
-        const mesh = object as THREE.Mesh
-        if (!mesh.material) return
-        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.needsUpdate = true
-      })
+      this.refreshMaterials()
     }
     this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
@@ -233,11 +234,16 @@ export class Renderer {
         this.bloom = undefined
         this.composerKey = ''
       } else if (this.renderScale > Renderer.MIN_SCALE) {
-        this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale * 0.92)
+        this.renderScale = Math.max(Renderer.MIN_SCALE, this.renderScale * 0.85)
         this.slowFor = 0
         this.fastFor = 0
         this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
         this.resize()
+      } else if (this.gl.shadowMap.enabled) {
+        // Last resort on weak devices: turn shadows off so the game stays playable.
+        this.gl.shadowMap.enabled = false
+        this.slowFor = 0
+        this.refreshMaterials()
       }
     } else if (this.fastFor > 3 && this.renderScale < 1) {
       this.renderScale = Math.min(1, this.renderScale + 0.05)
@@ -245,6 +251,15 @@ export class Renderer {
       this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
       this.resize()
     }
+  }
+
+  /** Shader programs bake in shadow settings, so materials must reload when shadows change. */
+  private refreshMaterials(): void {
+    this.lastScene?.traverse(object => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.material) return
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.needsUpdate = true
+    })
   }
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
@@ -264,7 +279,7 @@ export class Renderer {
     this.ssao = undefined
     const size = this.gl.getSize(new THREE.Vector2())
     // A multisampled target keeps edges clean while the bloom and grading passes run.
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 4 : 0 })
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 2 : 0 })
     this.composer = new EffectComposer(this.gl, target)
     this.composer.addPass(new RenderPass(scene, camera))
     if (wantsSsao) {
