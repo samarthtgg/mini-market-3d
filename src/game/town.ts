@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { buildHuman } from './human'
+import { buildTownHuman } from './human'
 
 function col(hex: string): THREE.Color {
   return new THREE.Color(hex)
@@ -11,6 +11,16 @@ export const TOWN_CHUNK = 200
 export const TOWN_RENDER_RADIUS = 2
 export const TOWN_ROAD_STEP = 100
 export const TOWN_SKIP_RADIUS = 100
+/** New chunks loaded per frame. Spreads the build cost so walking into new blocks does not freeze the frame. */
+const CHUNK_LOAD_BUDGET = 1
+
+const townCarPaint = new Map<string, THREE.MeshStandardMaterial>()
+function carPaintMat(hex: string): THREE.MeshStandardMaterial {
+  let m = townCarPaint.get(hex)
+  if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.4, metalness: 0.3 }); townCarPaint.set(hex, m) }
+  return m
+}
+const townCarRoofMat = new THREE.MeshStandardMaterial({ color: '#2a3036', roughness: 0.4 })
 
 type Obstacle = { x: number; z: number; w: number; d: number }
 
@@ -244,20 +254,17 @@ export class Town {
     for (const key of [...this.chunks.keys()]) {
       if (!desired.has(key)) this.unloadChunk(key)
     }
-    const missing: [number, number][] = []
+    // Load missing chunks nearest first, a few per frame at most.
+    const missing: { x: number; z: number; d: number }[] = []
     for (const key of desired) {
-      if (!this.chunks.has(key)) {
-        const [x, z] = key.split(',').map(Number)
-        missing.push([x, z])
-      }
+      if (this.chunks.has(key)) continue
+      const [x, z] = key.split(',').map(Number)
+      const dx = (x + 0.5) * TOWN_CHUNK - focusX
+      const dz = (z + 0.5) * TOWN_CHUNK - focusZ
+      missing.push({ x, z, d: dx * dx + dz * dz })
     }
-    // Load at most one chunk per frame, nearest first. Building a chunk takes
-    // several milliseconds; loading a ring of them at once caused big frame stalls.
-    if (missing.length) {
-      missing.sort((a, b) => Math.hypot(a[0] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusX, a[1] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusZ) - Math.hypot(b[0] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusX, b[1] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusZ))
-      const [x, z] = missing[0]
-      this.loadChunk(x, z)
-    }
+    missing.sort((a, b) => a.d - b.d)
+    for (let i = 0; i < missing.length && i < CHUNK_LOAD_BUDGET; i += 1) this.loadChunk(missing[i].x, missing[i].z)
 
     for (const anim of this.anims) {
       const t = this.time * (0.6 + Math.abs(anim.speed) * 0.1) + anim.phase
@@ -278,9 +285,6 @@ export class Town {
       if (anim.armL) anim.armL.rotation.x = -swing * 0.5
       if (anim.armR) anim.armR.rotation.x = swing * 0.5
     }
-
-    this.obstacles = []
-    for (const c of this.chunks.values()) this.obstacles.push(...c.obstacles)
   }
 
   obstaclesNear(x: number, z: number, margin = 4): Obstacle[] {
@@ -316,6 +320,10 @@ export class Town {
       const idx = this.anims.indexOf(anim)
       if (idx !== -1) this.anims.splice(idx, 1)
     }
+    if (chunk.obstacles.length) {
+      const gone = new Set(chunk.obstacles)
+      this.obstacles = this.obstacles.filter(o => !gone.has(o))
+    }
     this.chunks.delete(key)
   }
 
@@ -336,11 +344,7 @@ export class Town {
     const obstacles: Obstacle[] = []
     const anims: ChunkAnim[] = []
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(CS + 2, CS + 2), this.groundMat)
-    ground.rotation.x = -Math.PI / 2
-    ground.position.set(centerX, -0.06, centerZ)
-    ground.receiveShadow = false
-    group.add(ground)
+    // The base ground plane already covers the whole town, so no per-chunk ground mesh is needed.
 
     // Road grid aligned to 100m, offset so one horizontal road is z=32.5 (matches existing city road).
     const roadXs: number[] = []
@@ -599,26 +603,25 @@ export class Town {
 
     addMesh(roadParts, this.roadMat)
     addMesh(sidewalkParts, this.sidewalkMat)
-    addMesh(markingParts, this.accentMat, false, false)
+    addMesh([...markingParts, ...awningParts], this.accentMat, false, false)
     addMesh(wallParts, this.wallMat)
     addMesh(roofParts, this.roofMat)
     addMesh(windowParts, this.windowMat)
     addMesh(doorParts, this.doorMat)
-    addMesh(awningParts, this.accentMat)
     addMesh(trunkParts, this.trunkMat)
     addMesh(leafParts, this.leafMat)
     addMesh(lampPostParts, this.lampPostMat)
     addMesh(lampGlassParts, this.lampGlassMat, false, false)
 
-    // Animated pedestrians along sidewalks.
-    const pedCount = 3 + Math.floor(rng() * 4)
+    // Animated pedestrians along sidewalks. Low-detail shared-material people keep draw calls low.
+    const pedCount = 2 + Math.floor(rng() * 2)
     for (let p = 0; p < pedCount; p += 1) {
       const axis: 'x' | 'z' = rng() < 0.5 ? 'x' : 'z'
       const road = axis === 'x' ? (drawRoadZs.length ? drawRoadZs[Math.floor(rng() * drawRoadZs.length)] : centerZ) : (drawRoadXs.length ? drawRoadXs[Math.floor(rng() * drawRoadXs.length)] : centerX)
       const side = rng() < 0.5 ? -1 : 1
       const offset = side * (roadHalf + 1.3)
       const start = axis === 'x' ? minX + rng() * CS : minZ + rng() * CS
-      const rig = buildHuman(hash2(cx, cz) + p * 1337, { woman: rng() < 0.45 })
+      const rig = buildTownHuman(hash2(cx, cz) + p * 1337, { woman: rng() < 0.45 })
       const pedGroup = rig.root
       if (axis === 'x') {
         pedGroup.position.set(start, 0, road + offset)
@@ -651,13 +654,13 @@ export class Town {
       const side = rng() < 0.5 ? -1 : 1
       const offset = side * 1.6
       const start = axis === 'x' ? minX + rng() * CS : minZ + rng() * CS
-      const vColor = col(carColors2[Math.floor(rng() * carColors2.length)])
+      const vColor = carColors2[Math.floor(rng() * carColors2.length)]
       const vGroup = new THREE.Group()
-      const vBody = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.7, 1.7), new THREE.MeshStandardMaterial({ color: vColor, roughness: 0.4, metalness: 0.3 }))
+      const vBody = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.7, 1.7), carPaintMat(vColor))
       vBody.position.y = 0.45
       vBody.castShadow = false
       vGroup.add(vBody)
-      const vRoof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 1.5), new THREE.MeshStandardMaterial({ color: '#2a3036', roughness: 0.4 }))
+      const vRoof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 1.5), townCarRoofMat)
       vRoof.position.y = 1.05
       vGroup.add(vRoof)
       if (axis === 'x') vGroup.position.set(start, 0, road + offset)
@@ -678,6 +681,7 @@ export class Town {
     }
 
     for (const a of anims) this.anims.push(a)
+    if (obstacles.length) this.obstacles = [...this.obstacles, ...obstacles]
 
     this.scene.add(group)
     this.chunks.set(key, { key, cx, cz, group, obstacles, anims })

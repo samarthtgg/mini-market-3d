@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export type HumanRig = {
   root: THREE.Group
@@ -346,6 +347,89 @@ export function buildHuman(seed: number, options?: { woman?: boolean; scale?: nu
     bust.castShadow = false
     root.add(bust)
   }
+
+  root.scale.setScalar(scale)
+  return { root, legL, legR, armL, armR, head }
+}
+
+/** One shared material for every background town person: colour lives in the vertex data. */
+export const townHumanMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.02 })
+
+function paintPart(geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  geo.scale(sx, sy, sz)
+  if (rx) geo.rotateX(rx)
+  if (ry) geo.rotateY(ry)
+  if (rz) geo.rotateZ(rz)
+  geo.translate(x, y, z)
+  const c = new THREE.Color(color)
+  const count = geo.attributes.position.count
+  const data = new Float32Array(count * 3)
+  for (let i = 0; i < count; i += 1) { data[i * 3] = c.r; data[i * 3 + 1] = c.g; data[i * 3 + 2] = c.b }
+  geo.setAttribute('color', new THREE.BufferAttribute(data, 3))
+  return geo
+}
+
+function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false)
+  for (const part of parts) part.dispose()
+  return merged ?? new THREE.BufferGeometry()
+}
+
+/**
+ * Lightweight shared-material person for the streamed town. Looks the same from the street,
+ * but uses 5 draw calls (body, two arms, two legs) instead of 35+ meshes and materials.
+ */
+export function buildTownHuman(seed: number, options?: { woman?: boolean; scale?: number }): HumanRig {
+  const r = makeRng(seed)
+  const woman = options?.woman ?? (r() < 0.45)
+  const scale = options?.scale ?? (0.92 + r() * 0.14)
+  const skin = pick(SKIN, r)
+  const hair = r() < 0.12 ? pick(['#b9b5aa', '#d0ccc0', '#9d9a92'], r) : pick(HAIR, r)
+  const shirt = pick(SHIRT, r)
+  const pants = pick(PANTS, r)
+  const shoes = pick(SHOES, r)
+  const h = woman ? 0.96 : 1.0
+
+  const root = new THREE.Group()
+  const bodyParts: THREE.BufferGeometry[] = [
+    paintPart(new THREE.CylinderGeometry(0.22, 0.26, 0.62, 8), shirt, 0, 1.05 * h, 0, 0, 0, 0, 1, 1, 0.72),
+    paintPart(new THREE.SphereGeometry(0.27, 8, 6), shirt, 0, 1.32 * h, 0, 0, 0, 0, 1, 0.5, 0.72),
+    paintPart(new THREE.CylinderGeometry(0.24, 0.22, 0.22, 8), pants, 0, 0.74 * h, 0, 0, 0, 0, 1, 1, 0.75),
+    paintPart(new THREE.CylinderGeometry(0.06, 0.07, 0.12, 6), skin, 0, 1.42 * h, 0),
+    paintPart(new THREE.SphereGeometry(0.21, 10, 8), skin, 0, 1.6 * h, 0, 0, 0, 0, 0.92, 1.08, 0.96),
+    paintPart(new THREE.SphereGeometry(0.22, 10, 8), hair, 0, 1.66 * h, -0.01, 0, 0, 0, 0.95, 0.62, 1.0),
+  ]
+  if (woman) {
+    bodyParts.push(paintPart(new THREE.CapsuleGeometry(0.1, 0.26, 3, 6), hair, 0, 1.44 * h, -0.13, 0, 0, 0, 1, 1, 0.55))
+  }
+  const bodyMesh = new THREE.Mesh(mergeParts(bodyParts), townHumanMaterial)
+  root.add(bodyMesh)
+
+  const makeLimb = (x: number, y: number, parts: THREE.BufferGeometry[]): THREE.Group => {
+    const g = new THREE.Group()
+    g.position.set(x, y, 0)
+    g.add(new THREE.Mesh(mergeParts(parts), townHumanMaterial))
+    root.add(g)
+    return g
+  }
+
+  const armParts = (side: number): THREE.BufferGeometry[] => [
+    paintPart(new THREE.CapsuleGeometry(0.065, 0.22, 3, 6), shirt, side * 0.01, -0.15, 0),
+    paintPart(new THREE.CapsuleGeometry(0.052, 0.2, 3, 6), skin, side * 0.015, -0.41, 0.015),
+    paintPart(new THREE.SphereGeometry(0.066, 6, 5), skin, side * 0.01, -0.56, 0.03),
+  ]
+  const legParts = (side: number): THREE.BufferGeometry[] => [
+    paintPart(new THREE.CapsuleGeometry(0.085, 0.5, 3, 6), pants, 0, -0.36, 0),
+    paintPart(new THREE.BoxGeometry(0.15, 0.09, 0.26), shoes, side * 0.02, -0.81, 0.05),
+  ]
+
+  const armL = makeLimb(-0.3, 1.22 * h, armParts(-1))
+  const armR = makeLimb(0.3, 1.22 * h, armParts(1))
+  const legL = makeLimb(-0.12, 0.86 * h, legParts(-1))
+  const legR = makeLimb(0.12, 0.86 * h, legParts(1))
+  const head = new THREE.Group()
+  head.position.y = 1.6 * h
+  root.add(head)
 
   root.scale.setScalar(scale)
   return { root, legL, legR, armL, armR, head }
