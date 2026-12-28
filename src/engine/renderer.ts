@@ -4,18 +4,19 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js'
 import type { Quality } from './save'
 
 type Preset = {
   pixelRatio: number; shadows: boolean; shadowMap: number; softShadows: boolean
-  bloom: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number
+  bloom: boolean; ssao: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number
   envIntensity: number; exposure: number
   grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
 }
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, softShadows: false, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.4, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
-  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, softShadows: true, bloom: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.62, exposure: 1.0, grading: true, saturation: 1.07, contrast: 1.045, temperature: 0.025, vignette: 0.14 },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, softShadows: true, bloom: true, antialias: true, bloomStrength: 0.4, bloomRadius: 0.42, bloomThreshold: 1.05, envIntensity: 0.92, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
+  low: { pixelRatio: 1.25, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.4, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
+  medium: { pixelRatio: 1.5, shadows: true, shadowMap: 1024, softShadows: true, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.62, exposure: 1.0, grading: true, saturation: 1.07, contrast: 1.045, temperature: 0.025, vignette: 0.14 },
+  high: { pixelRatio: 2.5, shadows: true, shadowMap: 4096, softShadows: true, bloom: true, ssao: true, antialias: true, bloomStrength: 0.55, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 1.0, exposure: 1.12, grading: true, saturation: 1.15, contrast: 1.1, temperature: 0.04, vignette: 0.28 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -38,10 +39,10 @@ function buildEnvironmentScene(): THREE.Scene {
       fragmentShader: `varying vec3 vDir;
         void main(){
           vec3 d = normalize(vDir); float h = clamp(d.y, -1.0, 1.0);
-          vec3 top = vec3(0.26, 0.52, 0.92); vec3 horizon = vec3(0.98, 0.95, 0.9); vec3 ground = vec3(0.3, 0.27, 0.23);
+          vec3 top = vec3(0.18, 0.42, 0.88); vec3 horizon = vec3(0.96, 0.9, 0.82); vec3 ground = vec3(0.24, 0.22, 0.18);
           vec3 col = d.y >= 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon * 0.75, ground, pow(-h, 0.45));
           float s = max(dot(d, normalize(vec3(-0.42, 0.58, 0.7))), 0.0);
-          col += vec3(1.0, 0.9, 0.72) * (pow(s, 900.0) * 40.0 + pow(s, 24.0) * 1.1 + pow(s, 4.0) * 0.3);
+          col += vec3(1.0, 0.92, 0.74) * (pow(s, 1200.0) * 90.0 + pow(s, 32.0) * 2.2 + pow(s, 6.0) * 0.6);
           gl_FragColor = vec4(col, 1.0);
         }`,
     }),
@@ -108,6 +109,8 @@ export class Renderer {
   readonly gl: THREE.WebGLRenderer
   private composer?: EffectComposer
   private bloom?: UnrealBloomPass
+  private ssao?: SSAOPass
+  private ssaoEnabled = true
   private preset: Preset
   private scene?: THREE.Scene
   private camera?: THREE.PerspectiveCamera
@@ -159,6 +162,7 @@ export class Renderer {
     this.slowFor = 0
     this.fastFor = 0
     this.bloomEnabled = this.preset.bloom
+    this.ssaoEnabled = this.preset.ssao
     this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
     const shadowType = this.preset.shadows && this.preset.softShadows ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
@@ -174,9 +178,11 @@ export class Renderer {
     }
     this.gl.setPixelRatio(this.targetRatio())
     this.bloom?.dispose()
+    this.ssao?.dispose()
     this.composer?.dispose()
     this.composer = undefined
     this.bloom = undefined
+    this.ssao = undefined
     this.composerKey = ''
     this.resize()
   }
@@ -208,7 +214,16 @@ export class Renderer {
       this.fastFor = 0
     }
     if (this.slowFor > 0.9) {
-      if (this.bloomEnabled && this.preset.bloom) {
+      if (this.ssaoEnabled && this.preset.ssao) {
+        // Drop SSAO first; it is expensive.
+        this.ssaoEnabled = false
+        this.slowFor = 0
+        this.ssao?.dispose()
+        this.composer?.dispose()
+        this.composer = undefined
+        this.ssao = undefined
+        this.composerKey = ''
+      } else if (this.bloomEnabled && this.preset.bloom) {
         // Drop the expensive bloom pass before the picture loses sharpness.
         this.bloomEnabled = false
         this.slowFor = 0
@@ -234,21 +249,31 @@ export class Renderer {
 
   private ensureComposer(scene: THREE.Scene, camera: THREE.PerspectiveCamera): EffectComposer | undefined {
     const wantsBloom = this.preset.bloom && this.bloomEnabled
+    const wantsSsao = this.preset.ssao && this.ssaoEnabled
     const wantsGrade = this.preset.grading
-    if (!wantsBloom && !wantsGrade) return undefined
-    const key = `${wantsBloom ? 1 : 0}${wantsGrade ? 1 : 0}`
+    if (!wantsBloom && !wantsSsao && !wantsGrade) return undefined
+    const key = `${wantsBloom ? 1 : 0}${wantsSsao ? 1 : 0}${wantsGrade ? 1 : 0}`
     if (this.composer && this.scene === scene && this.camera === camera && this.composerKey === key) return this.composer
     this.scene = scene
     this.camera = camera
     this.composerKey = key
     this.bloom?.dispose()
+    this.ssao?.dispose()
     this.composer?.dispose()
     this.bloom = undefined
+    this.ssao = undefined
     const size = this.gl.getSize(new THREE.Vector2())
     // A multisampled target keeps edges clean while the bloom and grading passes run.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 4 : 0 })
     this.composer = new EffectComposer(this.gl, target)
     this.composer.addPass(new RenderPass(scene, camera))
+    if (wantsSsao) {
+      this.ssao = new SSAOPass(scene, camera, size.x, size.y)
+      this.ssao.kernelRadius = 6
+      this.ssao.minDistance = 0.005
+      this.ssao.maxDistance = 0.12
+      this.composer.addPass(this.ssao)
+    }
     if (wantsBloom) {
       this.bloom = new UnrealBloomPass(size, this.preset.bloomStrength, this.preset.bloomRadius, this.preset.bloomThreshold)
       this.composer.addPass(this.bloom)
@@ -276,8 +301,12 @@ export class Renderer {
       const mesh = object as THREE.Mesh
       if (!mesh.material) return
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      for (const material of materials) {
+              for (const material of materials) {
         const record = material as unknown as Record<string, THREE.Texture | undefined>
+        if ((material as THREE.MeshStandardMaterial).isMeshStandardMaterial || (material as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+          const m = material as THREE.MeshStandardMaterial
+          if (typeof m.envMapIntensity === 'number') m.envMapIntensity = Math.max(m.envMapIntensity ?? 1, 1.35)
+        }
         for (const key of keys) {
           const texture = record[key]
           if (texture && texture.isTexture && texture.anisotropy < max) {

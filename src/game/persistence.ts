@@ -42,8 +42,8 @@ export function parseGameSave(raw: string | null): GameSave | null {
     const data: unknown = JSON.parse(raw)
     if (!record(data) || data.version !== 1 || !record(data.player)) return null
     const player = data.player
-    const playerX = Math.max(-80, Math.min(80, finite(player.x)))
-    const playerZ = Math.max(-25, Math.min(70, finite(player.z, 9)))
+    const playerX = Math.max(-4900, Math.min(4900, finite(player.x)))
+    const playerZ = Math.max(-4900, Math.min(4900, finite(player.z, 9)))
     const house = record(data.house) ? data.house : undefined
     const needs = record(data.needs) ? data.needs : undefined
     const car = record(data.car) ? data.car : undefined
@@ -60,7 +60,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       cctvOn: data.cctvOn === true,
       inventoryLoss: integer(data.inventoryLoss),
       parkingLevel: Math.max(1, Math.min(3, integer(data.parkingLevel, 1))),
-      car: car ? { x: Math.max(-80, Math.min(80, finite(car.x))), z: Math.max(15.8, Math.min(41.6, finite(car.z, 21.2))), heading: finite(car.heading) } : undefined,
+      car: car ? { x: Math.max(-4900, Math.min(4900, finite(car.x))), z: Math.max(-4900, Math.min(4900, finite(car.z, 21.2))), heading: finite(car.heading) } : undefined,
       revenue: integer(data.revenue),
       served: integer(data.served),
       level: Math.max(1, Math.min(3, integer(data.level, 1))),
@@ -90,7 +90,7 @@ export function parseGameSave(raw: string | null): GameSave | null {
       deliveries: list(data.deliveries).flatMap(item => typeof item.id === 'string' && integer(item.qty) > 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, integer(item.qty)) }] : []),
       carrying: record(data.carrying) && typeof data.carrying.id === 'string' && typeof data.carrying.qty === 'number' && Number.isInteger(data.carrying.qty) && data.carrying.qty >= 0 ? { id: data.carrying.id.slice(0,48), qty: Math.min(1000,data.carrying.qty), opened: data.carrying.opened === true } : null,
       dropped: list(data.dropped).flatMap(item => typeof item.id === 'string' && typeof item.qty === 'number' && Number.isInteger(item.qty) && item.qty >= 0 ? [{ id: item.id.slice(0, 48), qty: Math.min(1000, item.qty), x: finite(item.x), z: finite(item.z), opened: item.opened === true }] : []),
-      carryingFixture: data.carryingFixture === 'shelf' || data.carryingFixture === 'fridge' || data.carryingFixture === 'produce' ? data.carryingFixture : null,
+      carryingFixture: data.carryingFixture === 'shelf' || data.carryingFixture === 'fridge' || data.carryingFixture === 'produce' || data.carryingFixture === 'hatstand' || data.carryingFixture === 'booktable' || data.carryingFixture === 'bakerytable' ? data.carryingFixture : null,
       decorations: list(data.decorations).flatMap(item => typeof item.id === 'string' && typeof item.x === 'number' && typeof item.z === 'number' ? [{id:item.id.slice(0,64),x:item.house === true ? finite(item.x) : Math.max(-14,Math.min(14,finite(item.x))),z:item.house === true ? finite(item.z) : Math.max(-14.7,Math.min(13.2,finite(item.z))),yaw:finite(item.yaw),house:item.house === true}] : []),
       house: house ? {
         fridge: Array.isArray(house.fridge) ? house.fridge.filter((id): id is string => typeof id === 'string').slice(0, 60) : [],

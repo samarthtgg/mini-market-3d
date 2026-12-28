@@ -5,8 +5,8 @@ import { productPhoto } from '../src/ui/product-photo'
 
 describe('supermarket supplier catalog', () => {
   it('contains the original six products plus fifty more distinct, orderable Indian-market SKUs', () => {
-    expect(productCatalog).toHaveLength(71)
-    expect(new Set(productCatalog.map(product => product.id)).size).toBe(71)
+    expect(productCatalog).toHaveLength(91)
+    expect(new Set(productCatalog.map(product => product.id)).size).toBe(91)
     expect(productCatalog.slice(0, 6).map(product => product.id)).toEqual(['rice', 'masala', 'milk', 'juice', 'bread', 'banana'])
     for (const product of productCatalog) {
       expect(product.name.trim().length).toBeGreaterThan(0)

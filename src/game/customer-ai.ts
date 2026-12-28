@@ -14,7 +14,7 @@ export type ShopperProfile = {
 }
 
 const personalities: ShopperPersonality[] = ['regular', 'impatient', 'careful', 'random', 'family', 'elderly', 'premium', 'budget']
-const categories = ['Pantry', 'Drinks', 'Chilled', 'Produce', 'Snacks', 'Bakery']
+const categories = ['Pantry', 'Drinks', 'Chilled', 'Produce', 'Snacks', 'Bakery', 'Books', 'Household', 'Personal Care', 'Accessories']
 
 export const createShopperProfile = (random: () => number = Math.random): ShopperProfile => {
   const personality = personalities[Math.min(personalities.length - 1, Math.floor(random() * personalities.length))]

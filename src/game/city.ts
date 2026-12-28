@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildCarMesh, spinCarWheels } from './ventures'
 import { buildTree } from './trees'
 import { bakeStaticGroup } from './geometry-bake'
+import { buildHuman } from './human'
 
 /**
  * Small city around the market: an extended main road with lane markings and a zebra crossing,
@@ -20,8 +21,10 @@ type VehicleKind = 'car' | 'van' | 'bus'
 type Vehicle = { mesh: THREE.Object3D; x: number; z: number; dir: 1 | -1; speed: number; kind: VehicleKind }
 type Pedestrian = {
   root: THREE.Group
-  legL: THREE.Mesh
-  legR: THREE.Mesh
+  legL: THREE.Group
+  legR: THREE.Group
+  armL: THREE.Group
+  armR: THREE.Group
   x: number
   z: number
   dir: 1 | -1
@@ -61,13 +64,6 @@ function boxPart(w: number, h: number, d: number, color: THREE.Color, x: number,
   if (rx) geo.rotateX(rx)
   if (ry) geo.rotateY(ry)
   if (rz) geo.rotateZ(rz)
-  geo.translate(x, y, z)
-  return tinted(geo, color)
-}
-
-function spherePart(radius: number, sx: number, sy: number, sz: number, color: THREE.Color, x: number, y: number, z: number): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(radius, 10, 8)
-  geo.scale(sx, sy, sz)
   geo.translate(x, y, z)
   return tinted(geo, color)
 }
@@ -142,37 +138,6 @@ function vehicleGeometry(kind: VehicleKind, paint: THREE.Color): THREE.BufferGeo
   return mergeParts(parts)
 }
 
-/** Build one person facing +x. Legs are separate so they can swing while walking. */
-function personParts(random: () => number, woman: boolean): { body: THREE.BufferGeometry; leg: THREE.BufferGeometry } {
-  const skin = col(pick(['#c68a5f', '#a9714a', '#e0ac82', '#8a5a3b', '#d49a6a', '#b57a52'], random))
-  const hair = col(pick(['#1e1a17', '#2a211c', '#3a2a1e', '#4b3524', '#15120f', '#5b4636'], random))
-  const top = col(pick(['#d95f4a', '#3f7fbf', '#e6a23c', '#4f9a6a', '#8a5fb5', '#d96a8b', '#2f8a86', '#e0d6c2', '#c94f43', '#556b8a', '#e07b39', '#6d8f4a'], random))
-  const bottom = col(pick(['#33465c', '#3b3f45', '#5a4a3e', '#2f4f4b', '#6b5b4a', '#4a3f5c', '#7a4a4a', '#4b5c6b'], random))
-  const shoes = col(pick(['#2a2420', '#3a3230', '#1f1c1b', '#5a4436'], random))
-
-  const parts: THREE.BufferGeometry[] = [
-    boxPart(0.27, 0.62, 0.46, top, 0, 1.05, 0),
-    boxPart(0.12, 0.1, 0.14, skin, 0, 1.42, 0),
-    spherePart(0.15, 1, 1, 1, skin, 0, 1.58, 0),
-  ]
-  if (woman) {
-    parts.push(boxPart(0.3, 0.5, 0.5, top, 0, 0.78, 0))
-    parts.push(spherePart(0.16, 1, 0.82, 1.05, hair, 0, 1.64, 0))
-    parts.push(boxPart(0.14, 0.42, 0.28, hair, -0.1, 1.4, 0))
-  } else {
-    parts.push(boxPart(0.26, 0.2, 0.44, bottom, 0, 0.77, 0))
-    parts.push(spherePart(0.155, 1, 0.62, 1, hair, 0, 1.67, 0))
-  }
-  for (const side of [-1, 1]) {
-    parts.push(boxPart(0.15, 0.36, 0.15, top, 0, 1.13, side * 0.31))
-    parts.push(boxPart(0.11, 0.34, 0.11, skin, 0, 0.82, side * 0.32))
-  }
-  const leg = mergeParts([
-    boxPart(0.17, 0.6, 0.19, bottom, 0, -0.3, 0),
-    boxPart(0.29, 0.11, 0.21, shoes, 0.04, -0.6, 0),
-  ])
-  return { body: mergeParts(parts), leg }
-}
 
 const dummy = new THREE.Object3D()
 let roofGeometry: THREE.BufferGeometry | undefined
@@ -235,6 +200,7 @@ export class CityLife {
   private readonly litWindowMat: THREE.MeshStandardMaterial
   private lampPoolMat?: THREE.MeshBasicMaterial
   private readonly lampLights: THREE.PointLight[] = []
+  readonly treeObstacles: { x: number; z: number; w: number; d: number }[] = []
   private time = 0
 
   constructor(private readonly scene: THREE.Scene, private readonly lampGlass?: THREE.MeshStandardMaterial) {
@@ -278,9 +244,11 @@ export class CityLife {
       const cycle = this.time * (3.4 + ped.speed * 2.2) + ped.phase
       const swing = Math.sin(cycle) * 0.5
       ped.root.position.set(ped.x, Math.abs(Math.sin(cycle)) * 0.035, ped.z)
-      ped.root.rotation.set(0, ped.dir > 0 ? 0 : Math.PI, 0)
-      ped.legL.rotation.z = swing
-      ped.legR.rotation.z = -swing
+      ped.root.rotation.y = ped.dir > 0 ? -Math.PI / 2 : Math.PI / 2
+      ped.legL.rotation.x = swing
+      ped.legR.rotation.x = -swing
+      ped.armL.rotation.x = -swing * 0.6
+      ped.armR.rotation.x = swing * 0.6
     }
   }
 
@@ -553,6 +521,7 @@ export class CityLife {
     }
     const treeRoot = new THREE.Group()
     treeRoot.name = 'city-trees'
+    for (const [x, z] of spots) this.treeObstacles.push({ x, z, w: 1.35, d: 1.35 })
     spots.forEach(([x, z], index) => {
       const scale = 0.84 + random() * 0.34
       const tree = buildTree(4200 + index * 131, { scale })
@@ -610,32 +579,19 @@ export class CityLife {
   }
 
   private buildPedestrians(): void {
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })
     const random = makeRng(4242)
     const lanes = [40.2, 40.65, 24.95, 25.25]
     const count = 16
     for (let i = 0; i < count; i += 1) {
       const woman = i % 2 === 1
-      const { body, leg } = personParts(random, woman)
-      const root = new THREE.Group()
-      const bodyMesh = new THREE.Mesh(body, material)
-      bodyMesh.castShadow = false
-      const legGeo = leg
-      const legL = new THREE.Mesh(legGeo, material)
-      const legR = new THREE.Mesh(legGeo, material)
-      legL.position.set(0, 0.68, -0.13)
-      legR.position.set(0, 0.68, 0.13)
-      legL.castShadow = false
-      legR.castShadow = false
-      root.add(bodyMesh, legL, legR)
-      const scale = 0.92 + random() * 0.14
-      root.scale.setScalar(scale)
+      const rig = buildHuman(4242 + i * 97, { woman })
+      const root = rig.root
       const z = lanes[i % lanes.length]
       const x = -CITY_ROAD.halfLength + 6 + ((i + random() * 0.6) / count) * (CITY_ROAD.halfLength * 2 - 12)
       const dir: 1 | -1 = random() < 0.5 ? 1 : -1
       root.position.set(x, 0, z)
       this.scene.add(root)
-      this.peds.push({ root, legL, legR, x, z, dir, speed: 0.85 + random() * 0.6, phase: random() * Math.PI * 2 })
+      this.peds.push({ root, legL: rig.legL, legR: rig.legR, armL: rig.armL, armR: rig.armR, x, z, dir, speed: 0.85 + random() * 0.6, phase: random() * Math.PI * 2 })
     }
   }
 }

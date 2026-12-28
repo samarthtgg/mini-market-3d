@@ -1,4 +1,4 @@
-const CACHE_NAME = 'market-day-pwa-v8';
+const CACHE_NAME = 'market-day-pwa-v9';
 const APP_ROOT = new URL('./', self.registration.scope);
 const APP_PATH = APP_ROOT.pathname;
 const SHELL = [
@@ -38,12 +38,9 @@ self.addEventListener('fetch', event => {
   }
 
   event.respondWith(
-    caches.match(request).then(cached => {
-      if (cached) return cached;
-      return fetch(request).then(response => {
-        if (response.ok) event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone())));
-        return response;
-      });
-    }),
+    fetch(request).then(response => {
+      if (response.ok) event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone())));
+      return response;
+    }).catch(async () => (await caches.match(request)) || new Response('', { status: 504 })),
   );
 });

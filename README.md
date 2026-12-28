@@ -1,20 +1,68 @@
-## Graphics and parking
+# Market Day: Supermarket 3D
 
-- Customer parking uses textured asphalt, painted bays, wheel stops, a moving boom barrier, lamp posts with emissive lens maps, light pools and point lights with real falloff.
-- Cars have clearcoat paint, sculpted bodies, tinted glass, alloy wheels that spin, chrome trim and glowing lights.
-- The sky uses raymarched clouds, and the city uses procedural textures, GPU instancing and emissive window and lamp maps.
+A playable Three.js supermarket simulator set in a modern Indian neighbourhood market. Open the doors, serve shoppers, scan baskets, restock products, hire a cashier, and grow the store.
 
-## Cars, personal car and trees
+## Play online
 
-- Every car now has a real cabin: front seats, rear bench, dashboard, glowing screens, a right-hand-drive steering wheel, headliner, sun visors and a rear-view mirror behind tinted glass. Door skins, wheel-arch lips and painted body tubs frame the cabin.
-- Alloy wheels spin as cars drive, and the front wheels steer. A number plate with block letters sits on the front and rear.
-- A gold personal car is parked on the market apron. Walk up and press E (or SCAN / USE) to get in. W / S drive and brake, A / D steer, Shift is the handbrake, C switches camera views, and E gets out. The car collides with the market, parked cars and street posts, and its position is saved.
-- Street and parking trees are grown from individual seeds: curved tapering trunks, roots, branches and irregular leafy crowns with clean procedural bark and leaf textures. Each tree has its own shape, height and leaf tint, merged into two meshes for low draw calls.
+[Play Market Day: Supermarket 3D](https://samarthtgg.github.io/mini-market-3d/)
 
-## Driving pads, car cameras, products, stock clerk and car customers
+The game is built and published from the `main` branch using GitHub Actions and GitHub Pages.
 
-- While you drive, the screen shows a steering pad on the left (A / D, left and right) and pedals on the right (W go, S reverse). They work with touch, mouse or keyboard.
-- Press C (or the camera button) in the car to cycle six views: cockpit, bonnet, chase, high chase, front and side.
-- Products have new detailed models: shaped bottles with ribs and caps, cans with pull tabs, gabled cartons, jars and tubs with ridged lids, puffed bags with seals, scored loaves, layered produce, boxes with seams, and hats with bands and eyelets. Labels have full-bleed brand art, a veg mark, category chip, net weight, barcode, fine print and price.
-- Hire a stock clerk for ₹350 per hour in Settings or the store office. The clerk takes cartons from the loading bay, carries them to a shelf with room, stocks the products, then walks to the recycling bin and throws the empty carton in.
-- Every customer now arrives by car. The car drives in, parks in a free bay, and the customer walks from the car to the market. When done, they walk back to their car and drive away. A full parking lot stops new customers until a bay frees up.
+## Features
+
+- A 3D supermarket with produce and grocery displays, refrigerators, bakery and snack areas, two checkouts, and back-office management.
+- Shoppers who enter, browse and queue with baskets.
+- Checkout scanning that adds sales revenue to your cash balance.
+- Stock orders, cashier hiring, store expansion, and a live inventory/economy HUD.
+- First- and third-person camera modes, pause and settings controls.
+- Touchscreen movement and interaction controls for mobile devices.
+
+## Controls
+
+**Keyboard and mouse:** `WASD` to move, mouse to look, `E` to interact or scan, `C` to switch camera, and `Esc` to pause. Use the on-screen **STORE** button for stock, staff and expansion; **CAMERA** switches the view.
+
+**Touchscreen:** use the left-side joystick to move, drag to look, and tap **SCAN / USE** to interact. The in-game Store and Camera buttons are also available.
+
+## Run locally
+
+Requires Node.js and pnpm.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the local URL printed by Vite. For a production build and the checks used for this version:
+
+```sh
+pnpm build
+pnpm typecheck
+pnpm test
+```
+
+The generated GLB and sharing-image assets are included in this repository. The project uses Three.js, TypeScript, Vite and Vitest.
+
+## Project structure
+
+- `src/game/` — supermarket scene, shoppers, movement, camera, inventory and economy.
+- `src/engine/` and `src/ui/` — keyboard/gamepad input and touch controls.
+- `src/main.ts` and `src/styles/` — game HUD, menus, management panel and layout.
+- `assets/` — registered character and sharing media.
+- `tests/` — gameplay, input, UI and runtime checks.
+- `docs/supermarket-design.md` — expanded environment brief.
+
+## Latest update
+
+- A whole town around the market, about 10 km square. Roads, houses, shops, trees, parked cars and walking people stream in as you move, and you can walk anywhere inside the town bounds.
+- Realistic people built from one shared detailed human model. Collars, belts, hair, hands and layered clothes are included.
+- New fixtures: **Book Table** and **Bakery Table**, with 20 book products and bakery goods.
+- Staff panel in Store management: rent a cashier, cleaner, stock clerk and security guard.
+- Parking lot, CCTV and security, and the personal car.
+- Cars and vans have clearer shapes, cabins, glass and spinning wheels.
+- You cannot walk through trees, cars and other solid objects.
+- The second-floor showroom stays visible from outside after you buy it, and the entrance has side glass.
+- The supplier terminal on PC has search, category filters, supplier choice and the express van.
+
+## License and credits
+
+See the repository's license and dependency notices. Three.js is MIT-licensed; the bundled generated game assets are provided with this project.
