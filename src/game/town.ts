@@ -244,11 +244,19 @@ export class Town {
     for (const key of [...this.chunks.keys()]) {
       if (!desired.has(key)) this.unloadChunk(key)
     }
+    const missing: [number, number][] = []
     for (const key of desired) {
       if (!this.chunks.has(key)) {
         const [x, z] = key.split(',').map(Number)
-        this.loadChunk(x, z)
+        missing.push([x, z])
       }
+    }
+    // Load at most one chunk per frame, nearest first. Building a chunk takes
+    // several milliseconds; loading a ring of them at once caused big frame stalls.
+    if (missing.length) {
+      missing.sort((a, b) => Math.hypot(a[0] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusX, a[1] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusZ) - Math.hypot(b[0] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusX, b[1] * TOWN_CHUNK + TOWN_CHUNK / 2 - focusZ))
+      const [x, z] = missing[0]
+      this.loadChunk(x, z)
     }
 
     for (const anim of this.anims) {
