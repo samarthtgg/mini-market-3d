@@ -55,7 +55,7 @@ The generated GLB and sharing-image assets are included in this repository. The 
 
 - A whole town around the market, about 10 km square. Roads, houses, shops, trees, parked cars and walking people stream in as you move, and you can walk anywhere inside the town bounds.
 - Realistic people built from one shared detailed human model. Collars, belts, hair, hands and layered clothes are included.
-- New fixtures: **Book Table** and **Bakery Table**, with 20 book products and bakery goods.
+- New fixtures: **Book Table** and **Bakery Table**, with 30 book products and bakery goods.
 - Staff panel in Store management: rent a cashier, cleaner, stock clerk and security guard.
 - Parking lot, CCTV and security, and the personal car.
 - Cars and vans have clearer shapes, cabins, glass and spinning wheels.
