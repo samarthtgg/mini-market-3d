@@ -11,10 +11,10 @@ Build output files are written to `release/` (not committed to git).
 
 | File | What it is |
 | --- | --- |
-| `release/Market-Day-1.0.0-win-x64-setup.exe` | Windows installer (x64, per user, no admin rights) |
-| `release/Market-Day-1.0.0-win-x64-portable.zip` | Windows app folder, runs without installing |
-| `release/Market-Day-1.0.0-android.aab` | Android App Bundle for Google Play |
-| `release/Market-Day-1.0.0-android.apk` | Signed APK for testing on a phone (sideload) |
+| `release/Market-Day-1.0.1-win-x64-setup.exe` | Windows installer (x64, per user, no admin rights) |
+| `release/Market-Day-1.0.1-win-x64-portable.zip` | Windows app folder, runs without installing |
+| `release/Market-Day-1.0.1-android.aab` | Android App Bundle for Google Play |
+| `release/Market-Day-1.0.1-android.apk` | Signed APK for testing on a phone (sideload) |
 
 ## PC desktop app
 
@@ -58,7 +58,7 @@ App details:
 
 - Package / application ID: `com.samarth.marketday`
 - App name: Market Day
-- Version: `1.0.0` (versionCode `1`) — edit `android/app/build.gradle` for each new upload
+- Version: `1.0.1` (versionCode `2`) — edit `android/app/build.gradle` for each new upload
 - SDK: compileSdk/targetSdk **36**, minSdk 26 (Android 8.0+)
 - Screen: landscape, full-screen (system bars hidden), screen stays awake while playing
 - Settings live in `android/variables.gradle`
@@ -77,7 +77,7 @@ When you create the first release in Play Console, keep **Play App Signing** ena
 ### Google Play Console checklist
 
 1. Create the app: name "Market Day", language English, game, free.
-2. Upload `Market-Day-1.0.0-android.aab` to **Internal testing** first, install on a phone from the test link, then promote to Production after testing.
+2. Upload `Market-Day-1.0.1-android.aab` to **Internal testing** first, install on a phone from the test link, then promote to Production after testing.
 3. Store listing: short description, full description, app icon (`store/play/icon-512.png`), feature graphic (`store/play/feature-graphic.png`), and at least 2 phone screenshots (`store/play/screenshots/`). Refresh screenshots from the current build if needed.
 4. App content forms: privacy policy, content rating questionnaire, target audience, ads declaration (no ads), data safety (the game stores progress on the device; it has no accounts, ads or analytics), government apps (no), financial features (no).
 5. Declare no access restrictions — the game has no login.

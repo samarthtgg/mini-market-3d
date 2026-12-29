@@ -8,19 +8,21 @@ import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js'
 import type { Quality } from './save'
 
 type Preset = {
-  pixelRatio: number; shadows: boolean; shadowMap: number; softShadows: boolean
+  pixelRatio: number; shadows: boolean; shadowMap: number; shadowFilter: THREE.ShadowMapType
   bloom: boolean; ssao: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number
   envIntensity: number; exposure: number
   grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
 }
-// Shadow maps use PCF soft shadows everywhere. VSM soft shadows cost much more on phones and laptops.
+// Shadows: high uses soft-filtered shadows. Low and medium use the cheaper single-pixel filter
+// (three evaluates one shadow sample instead of a blur tap for every lit pixel). VSM is never used:
+// it blurs the shadow map and costs much more on phones and laptops.
 // Every tier stays sharp: full-ratio pixels (up to 2x) and antialiasing on all tiers.
 // Lower tiers save cost with fewer shadows and no post-processing, not with blur.
 // Post-processing (bloom, colour grading) runs only on high, so medium renders the scene directly.
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
-  medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, softShadows: false, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
+  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
+  medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, shadowFilter: THREE.PCFSoftShadowMap, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -141,7 +143,7 @@ export class Renderer {
     this.gl.outputColorSpace = THREE.SRGBColorSpace
     this.gl.toneMapping = THREE.ACESFilmicToneMapping
     this.gl.toneMappingExposure = this.preset.exposure
-    this.gl.shadowMap.type = this.preset.shadows && this.preset.softShadows ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
+    this.gl.shadowMap.type = this.preset.shadowFilter
     this.environment = createEnvironment(this.gl)
     this.applyQuality(quality)
     window.addEventListener('resize', () => this.resize())
@@ -149,11 +151,6 @@ export class Renderer {
 
   get shadowMapSize(): number {
     return this.preset.shadowMap
-  }
-
-  /** True when shadows use the blur-based soft shadow map. */
-  get softShadows(): boolean {
-    return this.preset.shadows && this.preset.softShadows
   }
 
   /** Current internal render scale, exposed for diagnostics. */
@@ -174,7 +171,7 @@ export class Renderer {
     this.ssaoEnabled = this.preset.ssao
     this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
-    const shadowType = this.preset.shadows && this.preset.softShadows ? THREE.VSMShadowMap : THREE.PCFSoftShadowMap
+    const shadowType = this.preset.shadowFilter
     if (this.gl.shadowMap.type !== shadowType) {
       this.gl.shadowMap.type = shadowType
       this.gl.shadowMap.needsUpdate = true

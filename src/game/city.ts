@@ -199,7 +199,6 @@ export class CityLife {
   private readonly peds: Pedestrian[] = []
   private readonly litWindowMat: THREE.MeshStandardMaterial
   private lampPoolMat?: THREE.MeshBasicMaterial
-  private readonly lampLights: THREE.PointLight[] = []
   readonly treeObstacles: { x: number; z: number; w: number; d: number }[] = []
   private time = 0
 
@@ -224,8 +223,9 @@ export class CityLife {
   /** Windows light up after dark; the lamps share the market's roadside glass material. */
   setNight(night: number): void {
     this.litWindowMat.emissiveIntensity = 0.12 + 1.9 * night
-    if (this.lampPoolMat) this.lampPoolMat.opacity = 0.02 + 0.5 * night
-    for (const light of this.lampLights) light.intensity = 26 * night
+    // Street lamps use painted light pools only. Real point lights would be evaluated for every
+    // pixel of the whole scene, which is far too costly on phones.
+    if (this.lampPoolMat) this.lampPoolMat.opacity = 0.02 + 0.62 * night
   }
 
   update(dt: number): void {
@@ -494,12 +494,6 @@ export class CityLife {
     }
     const poolMesh = makeInstanced(new THREE.PlaneGeometry(1, 1), this.lampPoolMat, pools)
     if (poolMesh) { poolMesh.renderOrder = 2; this.scene.add(poolMesh) }
-    for (const x of [-50, -22, 22, 50]) {
-      const light = new THREE.PointLight('#ffd28a', 0, 24, 2)
-      light.position.set(x, 3.7, 26.4)
-      this.scene.add(light)
-      this.lampLights.push(light)
-    }
   }
 
   /** Street trees line both pavements. Each tree is grown from its own seed: a curved trunk,

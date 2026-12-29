@@ -6,7 +6,7 @@ Unicode True
 !include "FileFunc.nsh"
 
 !define APP_NAME "Market Day"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.0.1"
 !define APP_PUBLISHER "Market Day"
 !define APP_ID "com.samarth.marketday"
 !define APP_EXE "Market Day.exe"
@@ -20,7 +20,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "Market Day ${APP_VERSION}"
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "Market Day: Supermarket 3D installer"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"

@@ -193,7 +193,6 @@ export type ParkingBuild = {
   sign: BoardTexture
   boom: THREE.Group
   lamps: THREE.MeshStandardMaterial[]
-  lights: THREE.PointLight[]
   pools: THREE.MeshBasicMaterial[]
 }
 
@@ -204,7 +203,6 @@ export function buildParkingLot(): ParkingBuild {
   group.name = 'customer-parking-lot'
   const { centerX, centerZ, width, depth, minX, maxX, minZ, maxZ, entryX } = PARKING
   const lamps: THREE.MeshStandardMaterial[] = []
-  const lights: THREE.PointLight[] = []
   const pools: THREE.MeshBasicMaterial[] = []
 
   // ── Textured asphalt pad and entry drive.
@@ -343,7 +341,8 @@ export function buildParkingLot(): ParkingBuild {
   group.add(at(box(.14, 3.1, .14, '#3a4547', .5, .4), entryX + 3.9, 1.55, maxZ - .3))
   group.add(at(box(.5, .16, .5, '#b4b5aa', .8), entryX + 3.9, .08, maxZ - .3))
 
-  // ── Lamp posts: textured emissive lens, radial light pool and a real point light with falloff.
+  // ── Lamp posts: textured emissive lens and a painted light pool on the ground. No real point
+  // light: each one would be evaluated for every lit pixel of the whole scene.
   const lensMap = lampLensTexture()
   const lampSpots: [number, number][] = [
     [minX + 1.1, minZ + 1.0], [maxX - 1.1, minZ + 1.0], [minX + 1.1, maxZ - .9], [maxX - 1.1, maxZ - .9],
@@ -388,10 +387,6 @@ export function buildParkingLot(): ParkingBuild {
     pool.userData.dynamic = true
     group.add(pool)
     pools.push(poolMat)
-    const light = new THREE.PointLight('#ffd9a0', 0, 15, 2)
-    light.position.set(x, 4.4, z + (z < centerZ ? 1.2 : -1.2))
-    group.add(light)
-    lights.push(light)
   }
 
   // ── Drain grates and oil stains for a lived-in, realistic surface.
@@ -476,7 +471,7 @@ export function buildParkingLot(): ParkingBuild {
   group.add(at(box(1.3, .12, .12, '#3a4547', .5, .4), minX + .4, 3.98, maxZ - 1.4))
 
   bakeStaticGroup(group, { plainStandard: true, skip: mesh => mesh.userData.dynamic === true || hasDynamicParent(mesh) })
-  return { group, sign, boom: arm, lamps, lights, pools }
+  return { group, sign, boom: arm, lamps, pools }
 }
 
 function hasDynamicParent(mesh: THREE.Object3D): boolean {
