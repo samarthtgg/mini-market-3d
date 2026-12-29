@@ -10,8 +10,8 @@ The game is built and published from the `main` branch using GitHub Actions and 
 
 ## Get the app
 
-- **Windows PC:** run `release/Market-Day-1.0.4-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.4-win-x64-portable.zip` and run `Market Day.exe`.
-- **Android:** install `release/Market-Day-1.0.4-android.apk` on a phone, or upload `release/Market-Day-1.0.4-android.aab` to Google Play Console.
+- **Windows PC:** run `release/Market-Day-1.0.5-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.5-win-x64-portable.zip` and run `Market Day.exe`.
+- **Android:** install `release/Market-Day-1.0.5-android.apk` on a phone, or upload `release/Market-Day-1.0.5-android.aab` to Google Play Console.
 
 Release files are built locally and are not stored in git. See [docs/STORE_RELEASE.md](docs/STORE_RELEASE.md) for build commands, signing details and the Google Play checklist.
 
@@ -71,7 +71,7 @@ pnpm android:apk          # signed APK for testing
 
 - A whole town around the market, about 10 km square. Roads, houses, shops, trees, parked cars and walking people stream in as you move, and you can walk anywhere inside the town bounds.
 - Realistic people built from one shared detailed human model. Collars, belts, hair, hands and layered clothes are included.
-- Phones on Battery saver draw at 60 fps. This halves the work on a 120 Hz screen and keeps the same sharp picture.
+- Battery saver draws one pixel per screen pixel and swaps heavy shaded materials for simple lit ones, so phones and weak PCs stay smooth. Phones on Battery saver also draw at 60 fps. Balanced and Ultra keep the full material detail and sharpness.
 - New fixtures: **Book Table** and **Bakery Table**, with 30 book products and bakery goods.
 - Staff panel in Store management: rent a cashier, cleaner, stock clerk and security guard.
 - Parking lot, CCTV and security, and the personal car.

@@ -16,11 +16,12 @@ type Preset = {
 // Shadows: high uses soft-filtered shadows. Low and medium use the cheaper single-pixel filter
 // (three evaluates one shadow sample instead of a blur tap for every lit pixel). VSM is never used:
 // it blurs the shadow map and costs much more on phones and laptops.
-// Every tier stays sharp: full-ratio pixels (up to 2x) and antialiasing on all tiers.
+// Every tier keeps antialiasing. Battery saver draws one pixel per screen pixel so phones stay
+// smooth, and also swaps the heavy PBR materials for cheap lit ones (see `cheapMaterial`).
 // Lower tiers save cost with fewer shadows and no post-processing, not with blur.
 // Post-processing (bloom, colour grading) runs only on high, so medium renders the scene directly.
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, anisotropy: 2, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
+  low: { pixelRatio: 1, shadows: false, shadowMap: 512, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, anisotropy: 1, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
   medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, anisotropy: 4, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
   high: { pixelRatio: 2, shadows: true, shadowMap: 2048, shadowFilter: THREE.PCFSoftShadowMap, bloom: true, ssao: false, antialias: true, anisotropy: 4, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
@@ -30,8 +31,8 @@ export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
   if (coarse) {
-    // Phones and tablets: always start at battery saver. It keeps the picture sharp (1.5x pixels,
-    // antialiasing on) but drops the shadow pass, the biggest remaining phone cost.
+    // Phones and tablets: always start at battery saver. It keeps the picture sharp (antialiasing on)
+    // and cheap lit materials) but drops shadows and post-processing.
     // Players can raise it to Balanced or Ultra in Settings.
     return 'low'
   }
@@ -140,6 +141,12 @@ export class Renderer {
   private shadowFrame = 0
   private frameCap = 0
   private nextFrameAt = 0
+  // Battery saver swaps MeshStandard/MeshPhysical materials for MeshLambert ones. That removes the
+  // expensive per-pixel PBR and environment-light maths while keeping colour, textures and lights.
+  private lite = false
+  private liteTick = 0
+  private readonly cheapByOriginal = new Map<THREE.Material, THREE.MeshLambertMaterial>()
+  private liteScene?: THREE.Scene
   private static readonly MIN_SCALE = 0.7
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
@@ -174,10 +181,12 @@ export class Renderer {
     this.fastFor = 0
     this.bloomEnabled = this.preset.bloom
     this.ssaoEnabled = this.preset.ssao
-    // Phones on battery saver draw at 60 fps. A 120 Hz screen then does half the work,
-    // while pixels, antialiasing and light stay the same.
+    // Phones on battery saver draw at 60 fps. A 120 Hz screen then does half the work.
     this.frameCap = quality === 'low' && matchMedia('(pointer: coarse)').matches ? 60 : 0
     this.nextFrameAt = 0
+    this.lite = quality === 'low'
+    this.liteTick = 0
+    if (!this.lite) this.restoreLiteMaterials()
     this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
     const shadowType = this.preset.shadowFilter
@@ -261,6 +270,87 @@ export class Renderer {
       this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
       this.resize()
     }
+  }
+
+  /** Build (or reuse) a cheap lit copy of a PBR material. Colour objects are shared so game-side
+   *  tints show on both; scalar values are synced each few frames in `syncLiteMaterials`. */
+  private cheapMaterial(source: THREE.Material): THREE.MeshLambertMaterial {
+    let cheap = this.cheapByOriginal.get(source)
+    if (!cheap) {
+      cheap = new THREE.MeshLambertMaterial()
+      this.copyCheapValues(source as THREE.MeshStandardMaterial, cheap)
+      this.cheapByOriginal.set(source, cheap)
+    }
+    return cheap
+  }
+
+  private copyCheapValues(source: THREE.MeshStandardMaterial, cheap: THREE.MeshLambertMaterial): void {
+    cheap.color = source.color
+    cheap.emissive = source.emissive
+    cheap.emissiveIntensity = source.emissiveIntensity
+    cheap.emissiveMap = source.emissiveMap ?? null
+    cheap.map = source.map ?? null
+    cheap.alphaMap = source.alphaMap ?? null
+    cheap.aoMap = source.aoMap ?? null
+    cheap.lightMap = source.lightMap ?? null
+    cheap.vertexColors = source.vertexColors
+    cheap.transparent = source.transparent
+    cheap.opacity = source.opacity
+    cheap.alphaTest = source.alphaTest
+    cheap.side = source.side
+    cheap.depthWrite = source.depthWrite
+    cheap.depthTest = source.depthTest
+    cheap.blending = source.blending
+    cheap.flatShading = source.flatShading
+    cheap.fog = source.fog
+    cheap.toneMapped = source.toneMapped
+    cheap.wireframe = source.wireframe
+    cheap.polygonOffset = source.polygonOffset
+    cheap.polygonOffsetFactor = source.polygonOffsetFactor
+    cheap.polygonOffsetUnits = source.polygonOffsetUnits
+    cheap.visible = source.visible
+    cheap.name = source.name
+  }
+
+  private applyLiteMaterials(scene: THREE.Scene): void {
+    this.liteScene = scene
+    scene.traverse(object => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return
+      const material = mesh.material as THREE.MeshStandardMaterial
+      if (!material.isMeshStandardMaterial && !(material as unknown as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return
+      const cheap = this.cheapMaterial(material)
+      if (mesh.material !== cheap) mesh.material = cheap
+    })
+  }
+
+  /** Push animated material values (lamp glow, fades) from the originals to the cheap copies. */
+  private syncLiteMaterials(): void {
+    for (const [source, cheap] of this.cheapByOriginal) {
+      const s = source as THREE.MeshStandardMaterial
+      if (cheap.opacity !== s.opacity || cheap.transparent !== s.transparent) {
+        cheap.opacity = s.opacity
+        cheap.transparent = s.transparent
+      }
+      if (cheap.emissiveIntensity !== s.emissiveIntensity) cheap.emissiveIntensity = s.emissiveIntensity
+      if (cheap.visible !== s.visible) cheap.visible = s.visible
+      if (cheap.map !== (s.map ?? null)) cheap.map = s.map ?? null
+      if (cheap.emissiveMap !== (s.emissiveMap ?? null)) cheap.emissiveMap = s.emissiveMap ?? null
+      if (cheap.side !== s.side) cheap.side = s.side
+    }
+  }
+
+  /** Undo the cheap material swap when the player returns to a higher quality tier. */
+  private restoreLiteMaterials(): void {
+    if (!this.liteScene || this.cheapByOriginal.size === 0) return
+    const originalByCheap = new Map<THREE.Material, THREE.Material>()
+    for (const [original, cheap] of this.cheapByOriginal) originalByCheap.set(cheap, original)
+    this.liteScene.traverse(object => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return
+      const original = originalByCheap.get(mesh.material)
+      if (original) mesh.material = original
+    })
   }
 
   /** Shader programs bake in shadow settings, so materials must reload when shadows change. */
@@ -380,6 +470,11 @@ export class Renderer {
       scene.environmentIntensity = this.preset.envIntensity
     }
     this.tuneTextures(scene)
+    if (this.lite) {
+      // Re-scan every 15 frames so objects made during play (new shoppers, stock) also get cheap materials.
+      if ((this.liteTick++ % 15) === 0) this.applyLiteMaterials(scene)
+      else this.syncLiteMaterials()
+    }
     if (this.gl.shadowMap.enabled) {
       // The sun never moves, so refresh the shadow map every second frame only. Moving shoppers
       // still cast shadows; the map is one frame behind, which the eye cannot see.
