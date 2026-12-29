@@ -138,6 +138,8 @@ export class Renderer {
   private bloomEnabled = true
   private readonly tunedScenes = new WeakMap<THREE.Scene, number>()
   private shadowFrame = 0
+  private frameCap = 0
+  private nextFrameAt = 0
   private static readonly MIN_SCALE = 0.7
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
@@ -172,6 +174,10 @@ export class Renderer {
     this.fastFor = 0
     this.bloomEnabled = this.preset.bloom
     this.ssaoEnabled = this.preset.ssao
+    // Phones on battery saver draw at 60 fps. A 120 Hz screen then does half the work,
+    // while pixels, antialiasing and light stay the same.
+    this.frameCap = quality === 'low' && matchMedia('(pointer: coarse)').matches ? 60 : 0
+    this.nextFrameAt = 0
     this.gl.toneMappingExposure = this.preset.exposure
     this.gl.shadowMap.enabled = this.preset.shadows
     const shadowType = this.preset.shadowFilter
@@ -354,7 +360,12 @@ export class Renderer {
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
-    this.adapt(performance.now())
+    const now = performance.now()
+    if (this.frameCap) {
+      if (now < this.nextFrameAt - 2) return
+      this.nextFrameAt = Math.max(now, this.nextFrameAt + 1000 / this.frameCap)
+    }
+    this.adapt(now)
     this.lastScene = scene
     const w = this.canvas.clientWidth || window.innerWidth
     const h = this.canvas.clientHeight || window.innerHeight

@@ -1,7 +1,7 @@
 {
   "name": "marketday",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Market Day: Supermarket 3D",
   "author": "Market Day",
   "main": "electron/main.cjs",
