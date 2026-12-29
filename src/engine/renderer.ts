@@ -9,7 +9,7 @@ import type { Quality } from './save'
 
 type Preset = {
   pixelRatio: number; shadows: boolean; shadowMap: number; shadowFilter: THREE.ShadowMapType
-  bloom: boolean; ssao: boolean; antialias: boolean; bloomStrength: number; bloomRadius: number; bloomThreshold: number
+  bloom: boolean; ssao: boolean; antialias: boolean; anisotropy: number; bloomStrength: number; bloomRadius: number; bloomThreshold: number
   envIntensity: number; exposure: number
   grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
 }
@@ -20,9 +20,9 @@ type Preset = {
 // Lower tiers save cost with fewer shadows and no post-processing, not with blur.
 // Post-processing (bloom, colour grading) runs only on high, so medium renders the scene directly.
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
-  medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
-  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, shadowFilter: THREE.PCFSoftShadowMap, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
+  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, anisotropy: 2, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
+  medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, shadowFilter: THREE.PCFShadowMap, bloom: false, ssao: false, antialias: true, anisotropy: 4, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, shadowFilter: THREE.PCFSoftShadowMap, bloom: true, ssao: false, antialias: true, anisotropy: 4, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
@@ -30,8 +30,10 @@ export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
   if (coarse) {
-    // Phones and tablets: medium for most devices, low only for very weak ones.
-    return cores >= 6 ? 'medium' : 'low'
+    // Phones and tablets: always start at battery saver. It keeps the picture sharp (1.5x pixels,
+    // antialiasing on) but drops the shadow pass, the biggest remaining phone cost.
+    // Players can raise it to Balanced or Ultra in Settings.
+    return 'low'
   }
   if (cores >= 8) return 'high'
   if (cores >= 4) return 'medium'
@@ -134,8 +136,9 @@ export class Renderer {
   private slowFor = 0
   private fastFor = 0
   private bloomEnabled = true
-  private readonly tunedScenes = new WeakSet<THREE.Scene>()
-  private static readonly MIN_SCALE = 0.8
+  private readonly tunedScenes = new WeakMap<THREE.Scene, number>()
+  private shadowFrame = 0
+  private static readonly MIN_SCALE = 0.7
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
@@ -309,9 +312,11 @@ export class Renderer {
   }
 
   private tuneTextures(scene: THREE.Scene): void {
-    if (this.tunedScenes.has(scene)) return
-    this.tunedScenes.add(scene)
-    const max = Math.min(8, this.gl.capabilities.getMaxAnisotropy())
+    const level = this.preset.anisotropy
+    if (this.tunedScenes.get(scene) === level) return
+    this.tunedScenes.set(scene, level)
+    // Cap anisotropic filtering: 4 samples stay sharp at a distance for half the texture cost of 8.
+    const max = Math.min(level, this.gl.capabilities.getMaxAnisotropy())
     const keys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'bumpMap', 'alphaMap'] as const
     scene.traverse(object => {
       const mesh = object as THREE.Mesh
@@ -325,7 +330,7 @@ export class Renderer {
         }
         for (const key of keys) {
           const texture = record[key]
-          if (texture && texture.isTexture && texture.anisotropy < max) {
+          if (texture && texture.isTexture && texture.anisotropy !== max) {
             texture.anisotropy = max
             texture.needsUpdate = true
           }
@@ -364,6 +369,12 @@ export class Renderer {
       scene.environmentIntensity = this.preset.envIntensity
     }
     this.tuneTextures(scene)
+    if (this.gl.shadowMap.enabled) {
+      // The sun never moves, so refresh the shadow map every second frame only. Moving shoppers
+      // still cast shadows; the map is one frame behind, which the eye cannot see.
+      this.gl.shadowMap.autoUpdate = false
+      this.gl.shadowMap.needsUpdate = (this.shadowFrame++ & 1) === 0
+    }
     const composer = this.ensureComposer(scene, camera)
     if (composer) composer.render()
     else this.gl.render(scene, camera)

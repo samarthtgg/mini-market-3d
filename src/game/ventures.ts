@@ -122,7 +122,7 @@ function dataTexture(
   texture.magFilter = THREE.LinearFilter
   texture.minFilter = THREE.LinearMipmapLinearFilter
   texture.generateMipmaps = true
-  texture.anisotropy = 8
+  texture.anisotropy = 4
   if (srgb) texture.colorSpace = THREE.SRGBColorSpace
   texture.repeat.set(repeatX, repeatY)
   texture.needsUpdate = true
