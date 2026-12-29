@@ -4,6 +4,11 @@ const { app, BrowserWindow, Menu, protocol, net, shell } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
+// Ask Chromium to use the real GPU even on machines it marks as unsupported.
+// Software WebGL makes the game slow, and the dynamic scaler then softens the picture.
+app.commandLine.appendSwitch('ignore-gpu-blocklist')
+app.commandLine.appendSwitch('enable-gpu-rasterization')
+
 const APP_SCHEME = 'app'
 const APP_HOST = 'marketday'
 const DIST_DIR = path.join(__dirname, '..', 'dist')

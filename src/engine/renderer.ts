@@ -14,20 +14,24 @@ type Preset = {
   grading: boolean; saturation: number; contrast: number; temperature: number; vignette: number
 }
 // Shadow maps use PCF soft shadows everywhere. VSM soft shadows cost much more on phones and laptops.
-// Post-processing (bloom, SSAO, colour grading) runs only on high, so medium renders the scene directly.
+// Every tier stays sharp: full-ratio pixels (up to 2x) and antialiasing on all tiers.
+// Lower tiers save cost with fewer shadows and no post-processing, not with blur.
+// Post-processing (bloom, colour grading) runs only on high, so medium renders the scene directly.
 export const QUALITY_PRESETS: Record<Quality, Preset> = {
-  low: { pixelRatio: 1, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: false, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.35, exposure: 0.98, grading: false, saturation: 1, contrast: 1, temperature: 0, vignette: 0 },
-  medium: { pixelRatio: 1.25, shadows: true, shadowMap: 1024, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.55, exposure: 1.0, grading: false, saturation: 1.05, contrast: 1.04, temperature: 0.02, vignette: 0 },
-  high: { pixelRatio: 1.5, shadows: true, shadowMap: 2048, softShadows: false, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
+  low: { pixelRatio: 1.5, shadows: false, shadowMap: 512, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.45, exposure: 1.0, grading: false, saturation: 1.04, contrast: 1.02, temperature: 0.01, vignette: 0 },
+  medium: { pixelRatio: 2, shadows: true, shadowMap: 1024, softShadows: false, bloom: false, ssao: false, antialias: true, bloomStrength: 0, bloomRadius: 0, bloomThreshold: 1, envIntensity: 0.65, exposure: 1.02, grading: false, saturation: 1.06, contrast: 1.04, temperature: 0.025, vignette: 0 },
+  high: { pixelRatio: 2, shadows: true, shadowMap: 2048, softShadows: false, bloom: true, ssao: false, antialias: true, bloomStrength: 0.5, bloomRadius: 0.5, bloomThreshold: 0.95, envIntensity: 0.85, exposure: 1.08, grading: true, saturation: 1.12, contrast: 1.08, temperature: 0.035, vignette: 0.22 },
 }
 
 /** Pick a starting quality from device hints; the player can override it in Settings. */
 export function suggestQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches
   const cores = navigator.hardwareConcurrency ?? 4
-  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  if (coarse) return cores >= 8 && (memory ?? 4) >= 6 ? 'medium' : 'low'
-  if (cores >= 8 && (memory === undefined || memory >= 8)) return 'high'
+  if (coarse) {
+    // Phones and tablets: medium for most devices, low only for very weak ones.
+    return cores >= 6 ? 'medium' : 'low'
+  }
+  if (cores >= 8) return 'high'
   if (cores >= 4) return 'medium'
   return 'low'
 }
@@ -129,7 +133,7 @@ export class Renderer {
   private fastFor = 0
   private bloomEnabled = true
   private readonly tunedScenes = new WeakSet<THREE.Scene>()
-  private static readonly MIN_SCALE = 0.5
+  private static readonly MIN_SCALE = 0.8
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.preset = QUALITY_PRESETS[quality]
@@ -214,7 +218,7 @@ export class Renderer {
       this.slowFor = 0
       this.fastFor = 0
     }
-    if (this.slowFor > 0.9) {
+    if (this.slowFor > 1.4) {
       if (this.ssaoEnabled && this.preset.ssao) {
         // Drop SSAO first; it is expensive.
         this.ssaoEnabled = false
@@ -245,8 +249,8 @@ export class Renderer {
         this.slowFor = 0
         this.refreshMaterials()
       }
-    } else if (this.fastFor > 3 && this.renderScale < 1) {
-      this.renderScale = Math.min(1, this.renderScale + 0.05)
+    } else if (this.fastFor > 2 && this.renderScale < 1) {
+      this.renderScale = Math.min(1, this.renderScale + 0.1)
       this.fastFor = 0
       this.gl.setPixelRatio(this.targetRatio() * this.renderScale)
       this.resize()
@@ -279,7 +283,7 @@ export class Renderer {
     this.ssao = undefined
     const size = this.gl.getSize(new THREE.Vector2())
     // A multisampled target keeps edges clean while the bloom and grading passes run.
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 2 : 0 })
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.preset.antialias ? 4 : 0 })
     this.composer = new EffectComposer(this.gl, target)
     this.composer.addPass(new RenderPass(scene, camera))
     if (wantsSsao) {
