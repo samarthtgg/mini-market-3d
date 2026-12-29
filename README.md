@@ -10,8 +10,8 @@ The game is built and published from the `main` branch using GitHub Actions and 
 
 ## Get the app
 
-- **Windows PC:** run `release/Market-Day-1.0.2-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.2-win-x64-portable.zip` and run `Market Day.exe`.
-- **Android:** install `release/Market-Day-1.0.2-android.apk` on a phone, or upload `release/Market-Day-1.0.2-android.aab` to Google Play Console.
+- **Windows PC:** run `release/Market-Day-1.0.3-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.3-win-x64-portable.zip` and run `Market Day.exe`.
+- **Android:** install `release/Market-Day-1.0.3-android.apk` on a phone, or upload `release/Market-Day-1.0.3-android.aab` to Google Play Console.
 
 Release files are built locally and are not stored in git. See [docs/STORE_RELEASE.md](docs/STORE_RELEASE.md) for build commands, signing details and the Google Play checklist.
 
