@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildCarMesh, spinCarWheels } from './ventures'
 import { buildTree } from './trees'
 import { bakeStaticGroup } from './geometry-bake'
-import { buildHuman } from './human'
+import { buildHuman, type PersonAge } from './human'
 
 /**
  * Small city around the market: an extended main road with lane markings and a zebra crossing,
@@ -578,7 +578,8 @@ export class CityLife {
     const count = 16
     for (let i = 0; i < count; i += 1) {
       const woman = i % 2 === 1
-      const rig = buildHuman(4242 + i * 97, { woman })
+      const ages: PersonAge[] = ['adult', 'adult', 'teen', 'elderly', 'adult', 'child', 'adult', 'teen']
+      const rig = buildHuman(4242 + i * 97, { woman, age: ages[i % ages.length] })
       const root = rig.root
       const z = lanes[i % lanes.length]
       const x = -CITY_ROAD.halfLength + 6 + ((i + random() * 0.6) / count) * (CITY_ROAD.halfLength * 2 - 12)

@@ -20,6 +20,10 @@ function paint(value: string): THREE.Color {
   return cached
 }
 
+function shadeHex(value: string, factor: number): string {
+  return new THREE.Color(value).multiplyScalar(factor).getStyle()
+}
+
 const scratchMatrix = new THREE.Matrix4()
 const scratchPos = new THREE.Vector3()
 const scratchQuat = new THREE.Quaternion()
@@ -104,6 +108,20 @@ function buildTemplate(profile: ShopperProfile, key: string): ShopperModel {
     root.add(tote)
   }
 
+  // Small handbag in the free hand for some shoppers.
+  if (!isElderly && profile.personality !== 'budget' && !profile.hasChild && random() < .34) {
+    const bagColor = pickColor(['#7a3b3a', '#2f4f6a', '#c9a14e', '#4c7440', '#33383a', '#b06a2c', '#8a5a6a', '#d7d2c4'])
+    const bag = new THREE.Group()
+    bag.add(finish([
+      part(new THREE.BoxGeometry(.19, .20, .085), bagColor, { y: -.305 }),
+      part(new THREE.BoxGeometry(.195, .035, .09), shadeHex(bagColor, .74), { y: -.212 }),
+      part(new THREE.TorusGeometry(.075, .011, 6, 14, Math.PI), shadeHex(bagColor, .82), { y: -.205 }),
+      part(new THREE.BoxGeometry(.034, .024, .012), '#d9b25a', { y: -.300, z: .048 }),
+    ]))
+    bag.position.set(-.245, .90, .03)
+    root.add(bag)
+  }
+
   // Woven shopping basket with a raised handle.
   const wicker = pickColor(['#c56d37', '#a95b31', '#b9773f'])
   const wickerDark = '#8f4a26'
@@ -129,7 +147,7 @@ function buildTemplate(profile: ShopperProfile, key: string): ShopperModel {
     })
     child = kid.root
     child.name = 'child'
-    child.position.set(-.34, 0, -.10)
+    child.position.set(-.48, 0, -.10)
     child.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true }

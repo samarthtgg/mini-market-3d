@@ -10,8 +10,8 @@ The game is built and published from the `main` branch using GitHub Actions and 
 
 ## Get the app
 
-- **Windows PC:** run `release/Market-Day-1.0.5-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.5-win-x64-portable.zip` and run `Market Day.exe`.
-- **Android:** install `release/Market-Day-1.0.5-android.apk` on a phone, or upload `release/Market-Day-1.0.5-android.aab` to Google Play Console.
+- **Windows PC:** run `release/Market-Day-1.0.6-win-x64-setup.exe` (installer), or unzip `release/Market-Day-1.0.6-win-x64-portable.zip` and run `Market Day.exe`.
+- **Android:** install `release/Market-Day-1.0.6-android.apk` on a phone, or upload `release/Market-Day-1.0.6-android.aab` to Google Play Console.
 
 Release files are built locally and are not stored in git. See [docs/STORE_RELEASE.md](docs/STORE_RELEASE.md) for build commands, signing details and the Google Play checklist.
 
@@ -69,6 +69,8 @@ pnpm android:apk          # signed APK for testing
 
 ## Latest update
 
+- People look more varied: new hairstyles (fringe, bob, braid), headbands, earrings, nose pins, necklaces, bangles and wrist watches, tinted glasses and caps worn backwards. Some people smile, some stay neutral. Town and city crowds now include children, teens and older people.
+- Shoppers feel more alive: they hold the basket steady at the hip, bob and nod as they walk, and turn their head to look at you when you stand near. Angry or late customers shake their head in the queue, children skip along beside a parent, and a customer who just paid waves happily on the way out. Some shoppers carry a handbag.
 - A whole town around the market, about 10 km square. Roads, houses, shops, trees, parked cars and walking people stream in as you move, and you can walk anywhere inside the town bounds.
 - Realistic people built from one shared detailed human model. Collars, belts, hair, hands and layered clothes are included.
 - Battery saver draws one pixel per screen pixel and swaps heavy shaded materials for simple lit ones, so phones and weak PCs stay smooth. Phones on Battery saver also draw at 60 fps. Balanced and Ultra keep the full material detail and sharpness.

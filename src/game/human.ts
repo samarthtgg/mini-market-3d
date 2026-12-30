@@ -173,26 +173,30 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     const roll = r()
     if (age === 'elderly') {
       if (!woman && roll < 0.32) return 'bald'
-      return woman ? (roll < 0.25 ? 'bun' : roll < 0.5 ? 'short' : 'long') : 'short'
+      return woman ? (roll < 0.22 ? 'bun' : roll < 0.42 ? 'short' : roll < 0.62 ? 'bob' : 'long') : 'short'
     }
     if (age === 'child') {
-      if (woman) return roll < 0.4 ? 'ponytail' : roll < 0.7 ? 'curly' : 'long'
-      return roll < 0.35 ? 'curly' : 'short'
+      if (woman) return roll < 0.32 ? 'ponytail' : roll < 0.55 ? 'curly' : roll < 0.72 ? 'bob' : roll < 0.86 ? 'braid' : 'long'
+      return roll < 0.30 ? 'curly' : roll < 0.46 ? 'fringe' : 'short'
     }
     if (woman) {
-      if (roll < 0.1) return 'hijab'
-      if (roll < 0.34) return 'long'
-      if (roll < 0.52) return 'ponytail'
-      if (roll < 0.66) return 'bun'
-      if (roll < 0.8) return 'curly'
-      if (roll < 0.86) return 'cap'
+      if (roll < 0.09) return 'hijab'
+      if (roll < 0.27) return 'long'
+      if (roll < 0.42) return 'ponytail'
+      if (roll < 0.54) return 'bun'
+      if (roll < 0.64) return 'curly'
+      if (roll < 0.74) return 'bob'
+      if (roll < 0.80) return 'braid'
+      if (roll < 0.85) return 'cap'
+      if (roll < 0.92) return 'fringe'
       return 'short'
     }
-    if (roll < 0.08) return 'beanie'
-    if (roll < 0.22) return 'cap'
-    if (roll < 0.36) return 'sidepart'
-    if (roll < 0.48) return 'curly'
-    if (roll < 0.52) return 'bald'
+    if (roll < 0.07) return 'beanie'
+    if (roll < 0.20) return 'cap'
+    if (roll < 0.32) return 'sidepart'
+    if (roll < 0.43) return 'curly'
+    if (roll < 0.47) return 'bald'
+    if (roll < 0.60) return 'fringe'
     return 'short'
   })()
   const hijabCloth = hairStyle === 'hijab' ? pick(CLOTH, r) : ''
@@ -222,6 +226,12 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     // Scarf drape around the neck and over the shoulders
     bodyParts.push(part(new THREE.CylinderGeometry(0.074, 0.165 * wx, 0.17, 18), hijabCloth, { y: 1.375, z: -0.008, sz: 0.74 }))
     bodyParts.push(part(new THREE.SphereGeometry(0.155, 16, 10), hijabShade, { y: 1.305, z: 0.016, sx: 1.02 * wx, sy: 0.40, sz: 0.66 * girth }))
+  }
+  // Necklace with a small pendant for some adults
+  if (age !== 'child' && hairStyle !== 'hijab' && outfit !== 'hoodie' && outfit !== 'jacket' && r() < 0.34) {
+    const chain = pick(['#e6c15a', '#d9b25a', '#f0e6c8', '#2a2420', '#c2262e'], r)
+    bodyParts.push(part(new THREE.TorusGeometry(0.060, 0.0042, 5, 20), chain, { y: 1.392, z: 0.004, rx: Math.PI / 2 - 0.20 }))
+    if (r() < 0.55) bodyParts.push(part(new THREE.SphereGeometry(0.0075, 8, 6), chain, { y: 1.366, z: frontZ(1.366) + 0.004, sz: 0.5 }))
   }
 
   // Outfit specific torso layers
@@ -324,6 +334,19 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     headParts.push(part(new THREE.SphereGeometry(0.019, 10, 8), skin, { x: side * 0.096, y: 0.010, z: -0.002, sx: 0.42, sy: 1.0, sz: 0.68 }))
     headParts.push(part(new THREE.SphereGeometry(0.010, 8, 6), skinShade, { x: side * 0.099, y: 0.010, z: 0.003, sx: 0.30, sy: 0.72, sz: 0.48 }))
   }
+  // Earrings for some women
+  if (woman && age !== 'child' && hairStyle !== 'hijab' && r() < 0.38) {
+    const metal = pick(['#e6c15a', '#f0e6c8', '#d9a13c', '#e8e2d2', '#c2262e'], r)
+    const drop = r() < 0.45
+    for (const side of [-1, 1]) {
+      headParts.push(part(new THREE.SphereGeometry(0.0072, 8, 6), metal, { x: side * 0.099, y: -0.012, z: 0.001, sz: 0.75 }))
+      if (drop) headParts.push(part(new THREE.CapsuleGeometry(0.0036, 0.020, 3, 6), metal, { x: side * 0.099, y: -0.030, z: 0.001 }))
+    }
+  }
+  // Nose pin for a few women
+  if (woman && age !== 'child' && r() < 0.12) {
+    headParts.push(part(new THREE.SphereGeometry(0.0026, 8, 6), pick(['#e6c15a', '#f0e6c8'], r), { x: 0.0112, y: -0.011, z: 0.1055 }))
+  }
   // Eye sockets, eyes, lids and brows
   for (const side of [-1, 1]) {
     headParts.push(part(new THREE.SphereGeometry(0.0155, 12, 10), eyeWhite, { x: side * 0.038, y: 0.012, z: 0.082, sx: 1.15, sy: 0.86, sz: 0.62 }))
@@ -348,11 +371,12 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     headParts.push(part(new THREE.SphereGeometry(0.0030, 8, 6), skinDeep, { x: side * 0.0068, y: -0.0240, z: 0.101, sx: 0.9, sy: 0.7, sz: 0.5 }))
   }
   // Mouth: upper lip, lower lip, line and soft smile corners
+  const smile = r() < 0.72
   headParts.push(part(new THREE.SphereGeometry(0.0125, 12, 10), lipDark, { y: -0.0465, z: 0.090, sx: 1.50, sy: 0.24, sz: 0.42 }))
   headParts.push(part(new THREE.SphereGeometry(0.0135, 12, 10), lipColor, { y: -0.0543, z: 0.089, sx: 1.32, sy: 0.30, sz: 0.42 }))
-  headParts.push(part(new THREE.BoxGeometry(0.030, 0.0024, 0.006), '#4e2723', { y: -0.0505, z: 0.0955 }))
+  headParts.push(part(new THREE.BoxGeometry(smile ? 0.026 : 0.030, 0.0024, 0.006), '#4e2723', { y: -0.0505, z: 0.0955 }))
   for (const side of [-1, 1]) {
-    headParts.push(part(new THREE.SphereGeometry(0.0030, 8, 6), lipDark, { x: side * 0.0172, y: -0.0487, z: 0.089, sx: 1.0, sy: 0.7, sz: 0.6 }))
+    headParts.push(part(new THREE.SphereGeometry(0.0030, 8, 6), lipDark, { x: side * (smile ? 0.0172 : 0.0162), y: smile ? -0.0480 : -0.0505, z: 0.089, sx: 1.0, sy: 0.7, sz: 0.6 }))
   }
   headParts.push(part(new THREE.SphereGeometry(0.010, 8, 6), shade(skin, 0.90), { y: -0.070, z: 0.082, sx: 1.20, sy: 0.20, sz: 0.36 }))
 
@@ -372,6 +396,27 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
   if (hairStyle === 'short') {
     headParts.push(part(new THREE.SphereGeometry(0.046, 12, 8), hairColor, { x: 0.016, y: 0.092, z: 0.054, sx: 1.35, sy: 0.42, sz: 0.72, rx: 0.30, rz: -0.1 }))
     for (const side of [-1, 1]) headParts.push(part(new THREE.SphereGeometry(0.028, 10, 8), hairShade, { x: side * 0.095, y: 0.030, z: 0.010, sx: 0.34, sy: 0.80, sz: 0.78 }))
+  } else if (hairStyle === 'fringe') {
+    // Full top with a swept fringe over the forehead
+    headParts.push(part(new THREE.SphereGeometry(0.108, 18, 10), hairColor, { y: 0.070, z: 0.020, sx: 1.0, sy: 0.56, sz: 1.0, rx: 0.22 }))
+    headParts.push(part(new THREE.SphereGeometry(0.060, 12, 8), hairShade, { y: 0.048, z: 0.084, sx: 1.28, sy: 0.36, sz: 0.52, rx: 0.46, rz: -0.10 }))
+    for (const side of [-1, 1]) headParts.push(part(new THREE.SphereGeometry(0.030, 10, 8), hairColor, { x: side * 0.096, y: 0.026, z: 0.008, sx: 0.34, sy: 0.86, sz: 0.80 }))
+  } else if (hairStyle === 'bob') {
+    // Chin-length bob: rounded back and side locks
+    headParts.push(part(new THREE.SphereGeometry(0.115, 18, 10, Math.PI, Math.PI, Math.PI * 0.10, Math.PI * 0.70), hairColor, { y: 0.018, z: -0.002, sx: 0.99, sy: 1.05, sz: 1.04 }))
+    for (const side of [-1, 1]) {
+      headParts.push(part(new THREE.CapsuleGeometry(0.031, 0.075, 4, 8), hairShade, { x: side * 0.094, y: -0.022, z: 0.014, rz: side * 0.05, sx: 1.0, sz: 0.80 }))
+      headParts.push(part(new THREE.SphereGeometry(0.030, 10, 8), hairColor, { x: side * 0.094, y: 0.032, z: 0.006, sx: 0.38, sy: 0.80, sz: 0.82 }))
+    }
+    headParts.push(part(new THREE.SphereGeometry(0.050, 12, 8), hairColor, { y: 0.094, z: 0.048, sx: 1.30, sy: 0.42, sz: 0.80, rx: 0.28 }))
+  } else if (hairStyle === 'braid') {
+    // Long plait down the back with a small tie
+    for (let i = 0; i < 5; i += 1) {
+      const t = i / 4
+      headParts.push(part(new THREE.SphereGeometry(0.040 - t * 0.012, 10, 8), i % 2 ? hairColor : hairShade, { y: -0.050 - i * 0.078, z: -0.100 - Math.sin(t * Math.PI) * 0.024, sx: 0.96, sy: 1.16, sz: 0.88, rx: 0.10 }))
+    }
+    headParts.push(part(new THREE.TorusGeometry(0.018, 0.0075, 5, 12), pick(['#d9b25a', '#c2262e', '#2f6a94', '#4c7440'], r), { y: -0.372, z: -0.106, rx: Math.PI / 2 }))
+    headParts.push(part(new THREE.SphereGeometry(0.050, 12, 8), hairColor, { y: 0.094, z: 0.046, sx: 1.30, sy: 0.42, sz: 0.80, rx: 0.28 }))
   } else if (hairStyle === 'sidepart') {
     headParts.push(part(new THREE.SphereGeometry(0.056, 14, 10), hairColor, { x: 0.030, y: 0.096, z: 0.042, sx: 1.30, sy: 0.44, sz: 0.86, rx: 0.26, rz: -0.16 }))
     headParts.push(part(new THREE.SphereGeometry(0.042, 12, 8), hairShade, { x: -0.032, y: 0.092, z: 0.048, sx: 0.86, sy: 0.38, sz: 0.80, rx: 0.26, rz: 0.14 }))
@@ -412,8 +457,9 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     }
   } else if (hairStyle === 'cap') {
     const hat = pick(HAT, r)
+    const backwards = r() < 0.22
     headParts.push(part(new THREE.SphereGeometry(0.118, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.43), hat, { y: 0.026, z: -0.004, sx: 0.98, sy: 1.02, sz: 1.02 }))
-    headParts.push(part(new THREE.SphereGeometry(0.086, 16, 8), shade(hat, 0.80), { y: 0.075, z: 0.092, sx: 0.82, sy: 0.070, sz: 0.98, rx: 0.20 }))
+    headParts.push(part(new THREE.SphereGeometry(0.086, 16, 8), shade(hat, 0.80), backwards ? { y: 0.078, z: -0.096, sx: 0.82, sy: 0.070, sz: 0.92, rx: -0.24 } : { y: 0.075, z: 0.092, sx: 0.82, sy: 0.070, sz: 0.98, rx: 0.20 }))
   } else if (hairStyle === 'beanie') {
     const hat = pick(HAT, r)
     headParts.push(part(new THREE.CylinderGeometry(0.116, 0.122, 0.13, 20), hat, { y: 0.088, z: -0.004, sz: 1.02 }))
@@ -421,12 +467,19 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     headParts.push(part(new THREE.TorusGeometry(0.119, 0.022, 6, 20), shade(hat, 1.18), { y: 0.036, z: -0.004, rx: Math.PI / 2, sz: 1.02 }))
   }
 
-  // Glasses
+  // Headband for some women
+  if (woman && (hairStyle === 'long' || hairStyle === 'ponytail' || hairStyle === 'bob' || hairStyle === 'braid' || hairStyle === 'curly') && r() < 0.24) {
+    const band = pick(['#2a2420', '#c94f6a', '#2f6a94', '#e6b23c', '#4c7440', '#e8e2d2'], r)
+    headParts.push(part(new THREE.TorusGeometry(0.110, 0.010, 6, 20, Math.PI), band, { y: 0.030, z: 0.008, rx: 0.14 }))
+  }
+  // Glasses, sometimes with tinted lenses
   const glassesChance = age === 'elderly' ? 0.6 : age === 'adult' ? 0.20 : age === 'teen' ? 0.14 : 0.06
   if (r() < glassesChance) {
     const frame = pick(['#2b2e30', '#3d3126', '#4a4f55', '#6b3f2a'], r)
+    const shaded = age !== 'child' && age !== 'elderly' && r() < 0.28
     for (const side of [-1, 1]) {
       headParts.push(part(new THREE.TorusGeometry(0.0205, 0.0024, 5, 16), frame, { x: side * 0.040, y: 0.014, z: 0.098 }))
+      if (shaded) headParts.push(part(new THREE.SphereGeometry(0.0186, 12, 8), pick(['#20242a', '#2f2a22', '#1d2b33', '#3a2a3a'], r), { x: side * 0.040, y: 0.014, z: 0.097, sx: 1.0, sy: 0.86, sz: 0.22 }))
       headParts.push(part(new THREE.BoxGeometry(0.0026, 0.0032, 0.085), frame, { x: side * 0.062, y: 0.020, z: 0.052 }))
     }
     headParts.push(part(new THREE.BoxGeometry(0.020, 0.0030, 0.0030), frame, { y: 0.020, z: 0.100 }))
@@ -495,6 +548,16 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
     }
     // Wrist, palm, fingers and thumb
     parts.push(part(new THREE.CylinderGeometry(0.026, 0.030, 0.045, 10), skin, { y: -0.552 }))
+    // Bangles or a wrist watch on the left wrist
+    if (side === -1 && woman && age !== 'child' && r() < 0.40) {
+      const bangle = pick(['#d9b25a', '#c2262e', '#2f8a7a', '#e6c15a', '#8a5a3c', '#e8e2d2'], r)
+      const count = r() < 0.45 ? 2 : 1
+      for (let b = 0; b < count; b += 1) parts.push(part(new THREE.TorusGeometry(0.0315, 0.0046, 5, 14), bangle, { y: -0.544 - b * 0.014, rx: Math.PI / 2 }))
+    } else if (side === -1 && r() < 0.30) {
+      const strap = pick(['#2a2420', '#3a2f28', '#1f2329', '#4a3a2a'], r)
+      parts.push(part(new THREE.CylinderGeometry(0.0305, 0.0320, 0.022, 12), strap, { y: -0.548 }))
+      parts.push(part(new THREE.BoxGeometry(0.032, 0.034, 0.010), pick(['#e8e2d2', '#c9c4b8', '#2a2f36'], r), { y: -0.548, z: 0.031 }))
+    }
     parts.push(part(new THREE.SphereGeometry(0.035, 10, 8), skin, { y: -0.600, z: 0.006, sx: 0.80, sy: 1.16, sz: 0.52 }))
     for (let f = 0; f < 4; f += 1) {
       const fx = -0.020 + f * 0.0135
@@ -584,11 +647,11 @@ export function buildPerson(seed: number, options?: PersonOptions): HumanRig {
 }
 
 /** City pedestrian: same detailed person as everyone else. */
-export function buildHuman(seed: number, options?: { woman?: boolean; scale?: number }): HumanRig {
+export function buildHuman(seed: number, options?: { woman?: boolean; scale?: number; age?: PersonAge }): HumanRig {
   return buildPerson(seed, options)
 }
 
 /** Streamed town pedestrian. Kept as a separate export for existing callers. */
-export function buildTownHuman(seed: number, options?: { woman?: boolean; scale?: number }): HumanRig {
+export function buildTownHuman(seed: number, options?: { woman?: boolean; scale?: number; age?: PersonAge }): HumanRig {
   return buildPerson(seed, options)
 }

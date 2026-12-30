@@ -621,7 +621,9 @@ export class Town {
       const side = rng() < 0.5 ? -1 : 1
       const offset = side * (roadHalf + 1.3)
       const start = axis === 'x' ? minX + rng() * CS : minZ + rng() * CS
-      const rig = buildTownHuman(hash2(cx, cz) + p * 1337, { woman: rng() < 0.45 })
+      const ageRoll = rng()
+      const age = ageRoll < 0.10 ? 'child' : ageRoll < 0.26 ? 'teen' : ageRoll < 0.40 ? 'elderly' : 'adult'
+      const rig = buildTownHuman(hash2(cx, cz) + p * 1337, { woman: rng() < 0.45, age })
       const pedGroup = rig.root
       if (axis === 'x') {
         pedGroup.position.set(start, 0, road + offset)
